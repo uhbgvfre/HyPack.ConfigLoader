@@ -1,14 +1,25 @@
 # HyPack.ConfigLoader
 
-[English](README.md) · [快速上手](#快速上手) · [覆寫規則](#覆寫規則) · [檔案路徑](#檔案路徑) · [安裝](#安裝)
+[English](README.md) · [快速上手](#快速上手) · [覆寫規則](#覆寫規則) · [路徑](#路徑) · [安裝](#安裝)
 
-依登記順序合併 Unity Inspector 預設值、TOML、JSON 與 .NET 配置來源。你可以讀取唯讀快照、判斷模組是否載入配置檔，或在執行時直接調整原本的 ScriptableObject。
+依登記順序合併 Unity 設定、檔案與 .NET Provider。虛線框表示可選。沒有任何來源時，`Build()` 也會建立空的 Root。
+
+```mermaid
+flowchart TB
+    S["ScriptableObject<br/>GameSetting"]:::opt -->|Game| B
+    F["TOML / JSON<br/>GameConfig"]:::opt -->|Game| B
+    P[".NET Provider<br/>WithConfigurationBuilder"]:::opt -->|完整鍵名| B
+    B["Build() · 合併為 JToken 樹"] -->|扁平化| R["GetRoot()<br/>唯讀快照"]
+    B -->|已載入檔案| C["Find#lt;GameConfig#gt;()<br/>新實例"]:::opt
+    B -->|已登記 SO| A["Find#lt;GameSetting#gt;()<br/>原始實例"]:::opt
+    classDef opt stroke-dasharray:6 4
+```
 
 ## 快速上手
 
-在 `Assets/` 下建立 `GameSetting.cs` 與 `ConfigDemo.cs`。
+`GameConfig` 與 `GameSetting` 都對應 `Game`。後綴用單數，屬性須公開讀寫，Config 須有公開無參數建構子。
 
-**GameSetting.cs**
+**Assets/GameSetting.cs**
 
 ```csharp
 using UnityEngine;
@@ -26,7 +37,7 @@ public sealed class GameConfig
 }
 ```
 
-**ConfigDemo.cs**
+**Assets/ConfigDemo.cs**
 
 ```csharp
 using HyPack.ConfigLoader;
@@ -50,45 +61,88 @@ public sealed class ConfigDemo : MonoBehaviour
 }
 ```
 
-從 **Assets → Create → Config → Game Setting** 建立資產。將 `ConfigDemo` 掛到 GameObject，並把資產拖進 Inspector 的 Setting 欄位。在專案根目錄建立與 `Assets/` 同層的 `Configs/`，再加入 `Game.toml`。
+從 **Assets → Create → Config → Game Setting** 建立資產。將 `ConfigDemo` 掛到 GameObject，再把資產拖到 Setting 欄位。
+
+**Configs/Game.toml** · 在 `Assets/` 同層建立 `Configs/`，檔案直接從 `Duration` 開始寫。
 
 ```toml
 Duration = 120
 ```
 
-進入 Play Mode，Console 會顯示 `Duration=120, file loaded=True`。Loader 從型別名稱取得 `Game` 區段，所以檔案直接從 `Duration` 開始寫。
+進入 Play Mode。下圖各情境的 `GameSetting.Duration` 初始值皆為 `60`。
 
-| `Build()` 後的查詢 | 取得的結果 |
-| --- | --- |
-| `GetRoot()` | 唯讀快照。之後在 Inspector 調參，`Game:Duration` 仍為 `"120"`。 |
-| `Find<GameConfig>()` | 新建立的物件，`Duration = 120`。該型別登記的檔案皆未載入時回傳 `null`。 |
-| `Find<GameSetting>()` | 原本的資產實例，已回填為 `120`。傳入 `overrideFromConfig: false` 可讓它只提供預設值。 |
+```mermaid
+flowchart TB
+    G["Game.toml"]:::opt -->|設定為 120| A["Duration = 120"]
+    G -->|只有註解| B["Duration = 60"]
+    G -->|缺檔或改名| C["Duration = 60"]
+    G -->|格式錯誤| D["Build() 拋出例外"]
+    A --> Y["取得 GameConfig 實例"]:::opt
+    B --> Y
+    C --> N["Find#lt;GameConfig#gt;()<br/>null"]
+    classDef opt stroke-dasharray:6 4
+```
+
+用 `Find<GameConfig>()` 判空決定是否啟用模組。同型別載入任一檔案即可。改名為 `_Game.toml` 可停用原路徑。
 
 ## 覆寫規則
 
-**後登記的來源優先。** 在 `Game.toml` 後接上 `.With<GameConfig>("Game.local.toml")` 即可套用本機設定。`WithConfigurationBuilder(...)` 可以插在任意位置，使用 `Game:Duration` 這類完整鍵名。
+**後登記的值優先。** 交換呼叫順序即可改變結果。
 
-- 物件與字典遞迴合併，陣列與清單整體取代。用 `[]` 或 `{}` 清空指定屬性，允許空值的型別也可用 JSON `null` 設空。
-- 用 `#` 註解掉 `Duration` 即可沿用前一層的值。整份 TOML 只剩註解仍算載入成功。若只登記了 `Game.toml`，把檔案改名為 `_Game.toml`，下次建構時 `Find<GameConfig>()` 就會回傳 `null`。
-- 每次 `Build()` 都會重讀資產當下的值，包含前一次回填的結果。缺檔會略過，格式錯誤會拋出例外。
+```mermaid
+flowchart LR
+    A["GameSetting<br/>60"] --> B["Game.toml<br/>120"] --> C["Provider<br/>90"] --> X["結果<br/>90"]
+    D["Provider<br/>90"] --> E["GameSetting<br/>60"] --> F["Game.toml<br/>120"] --> Y["結果<br/>120"]
+    classDef opt stroke-dasharray:6 4
+    class A,B,C,D,E,F opt
+```
 
-屬性需有公開的 getter 和 setter。型別依角色分別以單數 `Config` 或 `Setting` 結尾。Config 類別需有公開的無參數建構子。
+在 `Game.toml` 後登記 `Game.local.toml` 即可套用本機設定。Provider 使用完整鍵名，如 `Game:Duration`。
 
-## 檔案路徑
+| 屬性 | 先登記 | 後登記 | 結果 |
+| --- | --- | --- | --- |
+| 省略 | `60` | `# Duration = 120` | `60` |
+| 物件／字典（遞迴） | `{A: 1, B: 2}` | `{B: 9}` | `{A: 1, B: 9}` |
+| 陣列／清單 | `[1, 2, 3]` | `[8]` | `[8]` |
+| 清空 | 有內容的集合 | `[]` 或 `{}` | 空集合 |
+| 可為空的值 | `"abc"` | JSON `null` | `null` |
 
-| 執行環境 | `Game.toml` 的預設位置 |
-| --- | --- |
-| Editor | `<專案根目錄>/Configs/Game.toml` |
-| Windows / Linux | 執行檔同層的 `Configs/Game.toml` |
-| macOS | `.app` 同層的 `Configs/Game.toml` |
-| Android / iOS | `<persistentDataPath>/Configs/Game.toml` |
+```mermaid
+flowchart LR
+    B["Build()<br/>Duration = 120"] --> R["Root 快照<br/>120"]
+    B --> C["GameConfig<br/>120"]:::opt
+    B -->|預設回填| S["GameSetting<br/>120"]:::opt
+    B -->|overrideFromConfig: false| K["GameSetting<br/>60"]:::opt
+    S -->|Inspector 調參| T["下次讀取 SO<br/>45"]:::opt
+    classDef opt stroke-dasharray:6 4
+```
 
-`WithBasePath("Venue")` 會讓後續相對路徑從 `Configs/Venue/` 開始解析。要為單一檔案指定位置，可用 `With<GameConfig>(PathType.PersistentData, "Game.toml")`。要讓單一檔案使用預設根目錄，則用 `WithUniversalCustomConfigRoot<GameConfig>("Game.toml")`。
+每次 `Build()` 都會重讀檔案與 SO 當下的值，包含先前的回填。Inspector 調參只影響原 SO。
+
+## 路徑
+
+```mermaid
+flowchart LR
+    A["With#lt;T#gt;(path)"]:::opt -->|預設| U["預設根目錄"]
+    A -->|自訂基準目錄| B["基準目錄 + 路徑"]:::opt
+    E["With#lt;T#gt;(kind, path)"]:::opt --> X["指定的 PathType"]
+    F["WithUniversalCustomConfigRoot"]:::opt --> U
+    U --> ED["Editor<br/>專案根目錄/Configs"]
+    U --> PC["Windows / Linux<br/>執行檔同層的 Configs"]
+    U --> MAC["macOS<br/>.app 同層的 Configs"]
+    U --> MOB["Android / iOS<br/>persistentDataPath/Configs"]
+    classDef opt stroke-dasharray:6 4
+```
+
+`WithBasePath("Venue")` 讓後續相對路徑從 `Configs/Venue/` 開始解析。用 `log: true` 印出實際路徑。
 
 ## 安裝
 
-本專案已將套件內嵌於 `Packages/com.hypack.configloader/`。要在其他專案使用，將整個資料夾複製到該專案的 `Packages/` 目錄。
+**Unity Package Manager → Install package from Git URL**
 
-- Unity Package Manager 會依 [package.json](package.json) 解析 `com.unity.nuget.newtonsoft-json` 3.2.2。
-- 透過 NuGetForUnity 還原 `Microsoft.Extensions.Configuration` 11.0.1、`Tomlyn` 2.11.2 與其相依套件。若需要 `Get<T>()` 等擴充方法，再安裝 `Microsoft.Extensions.Configuration.Binder`。
-- 若使用端有自己的 asmdef，請加入 `HyPack.ConfigLoader` 組件參考。
+```text
+https://github.com/uhbgvfre/HyPack.ConfigLoader.git
+```
+
+- **NuGetForUnity** · 安裝 `Microsoft.Extensions.Configuration`、`Microsoft.Extensions.Configuration.Binder`、`Tomlyn`
+- **UPM** · 自動安裝 `Newtonsoft.Json`
