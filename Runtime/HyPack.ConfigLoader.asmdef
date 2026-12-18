@@ -1,0 +1,12 @@
+{
+    "name": "HyPack.ConfigLoader",
+    "rootNamespace": "HyPack.ConfigLoader",
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Configuration.Abstractions.dll",
+        "Microsoft.Extensions.Configuration.dll",
+        "Microsoft.Extensions.Primitives.dll",
+        "Newtonsoft.Json.dll",
+        "Tomlyn.dll"
+    ]
+}
