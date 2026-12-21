@@ -19,7 +19,14 @@ namespace HyPack.ConfigLoader
         public IConfiguration GetRoot() => m_Root;
 
         public T? Find<T>() where T : class
-            => m_Resolved.TryGetValue(typeof(T), out var value) ? (T)value : null;
+        {
+            var type = typeof(T);
+            if (m_Resolved.TryGetValue(type, out var value))
+                return (T)value;
+
+            ConventionKey.ValidateQuery(type);
+            return null;
+        }
 
         private sealed class SnapshotProvider : ConfigurationProvider
         {

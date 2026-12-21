@@ -32,7 +32,9 @@ namespace HyPack.ConfigLoader
         {
             if (setting == null) return this;
 
-            var section = ConventionKey.FromSetting(setting.GetType());
+            var type = setting.GetType();
+            var section = ConventionKey.FromSetting(type);
+            ValidateModel(type);
             m_Sources.Add(state =>
             {
                 state.MergedValues.MergeSection(section, JObject.FromObject(setting, state.Serializer));
@@ -46,18 +48,30 @@ namespace HyPack.ConfigLoader
 
         public HyConfigLoaderBuilder WithBasePath(PathType kind, string path)
         {
+            ValidatePath(path, absolute: kind == PathType.Absolute);
             m_BasePath = (kind, path);
             return this;
         }
 
         public HyConfigLoaderBuilder With<TConfig>(string path, bool logActualPath = false) where TConfig : class, new()
-            => With<TConfig>(m_BasePath.Kind, Path.Combine(m_BasePath.Path, path), logActualPath);
+        {
+            ValidatePath(path, absolute: false);
+            return RegisterFile<TConfig>(m_BasePath.Kind, Path.Combine(m_BasePath.Path, path), logActualPath);
+        }
 
         public HyConfigLoaderBuilder With<TConfig>(PathType kind, string path, bool logActualPath = false)
             where TConfig : class, new()
         {
+            ValidatePath(path, absolute: kind == PathType.Absolute);
+            return RegisterFile<TConfig>(kind, path, logActualPath);
+        }
+
+        private HyConfigLoaderBuilder RegisterFile<TConfig>(PathType kind, string path, bool logActualPath)
+            where TConfig : class, new()
+        {
             var type = typeof(TConfig);
             var section = ConventionKey.FromConfig(type);
+            ValidateModel(type);
             m_Sources.Add(state =>
             {
                 var absolutePath = ResolvePath(kind, path);
@@ -148,6 +162,13 @@ namespace HyPack.ConfigLoader
             }
         }
 
+        private static void ValidateModel(Type type)
+        {
+            if (s_ContractResolver.ResolveContract(type) is not JsonObjectContract contract ||
+                !contract.Properties.Any(property => !property.Ignored && property.Readable && property.Writable))
+                throw new ArgumentException($"'{type.Name}' must have at least one public read-write property.");
+        }
+
         private static IEnumerable<PropertyInfo> GetConfigProperties(Type type)
             => type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(property =>
                 property.GetMethod?.IsPublic == true && property.SetMethod?.IsPublic == true &&
@@ -166,6 +187,18 @@ namespace HyPack.ConfigLoader
                     jsonProperty.Writable = true;
                     return jsonProperty;
                 }).ToList();
+        }
+
+        private static void ValidatePath(string path, bool absolute)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("Path cannot be empty or whitespace.", nameof(path));
+
+            if (absolute && !Path.IsPathFullyQualified(path))
+                throw new ArgumentException($"Expected a fully qualified path, got '{path}'.", nameof(path));
+
+            if (!absolute && Path.IsPathRooted(path))
+                throw new ArgumentException($"Expected a relative path, got '{path}'.", nameof(path));
         }
 
         private static string ResolvePath(PathType kind, string path) => kind switch
@@ -207,15 +240,34 @@ namespace HyPack.ConfigLoader
 
     internal static class ConventionKey
     {
-        public static string FromConfig(Type type) => StripSuffix(type.Name, "Config");
+        public static string FromConfig(Type type)
+        {
+            if (typeof(ScriptableObject).IsAssignableFrom(type))
+                throw new ArgumentException($"Register '{type.Name}' with WithScriptableObjectSetting.");
+
+            return StripSuffix(type.Name, "Config");
+        }
+
         public static string FromSetting(Type type) => StripSuffix(type.Name, "Setting");
+
+        public static void ValidateQuery(Type type)
+        {
+            if (!type.IsClass || type.IsAbstract)
+                throw new ArgumentException($"Find<T>() requires a concrete Config or Setting type, got '{type.Name}'.");
+
+            ValidateSuffix(type.Name, typeof(ScriptableObject).IsAssignableFrom(type) ? "Setting" : "Config");
+        }
 
         private static string StripSuffix(string name, string suffix)
         {
+            ValidateSuffix(name, suffix);
+            return name[..^suffix.Length];
+        }
+
+        private static void ValidateSuffix(string name, string suffix)
+        {
             if (name.Length <= suffix.Length || !name.EndsWith(suffix, StringComparison.Ordinal))
                 throw new ArgumentException($"Type '{name}' must have a non-empty name before the '{suffix}' suffix.");
-
-            return name[..^suffix.Length];
         }
     }
 }
