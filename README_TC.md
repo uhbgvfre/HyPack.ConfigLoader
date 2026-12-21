@@ -2,7 +2,9 @@
 
 ![](Documentation~/images/config-loader.svg)
 
-[English](README.md) · [日本語](README_JA.md) · [使用方式](#使用方式) · [套件特性](#套件特性) · [覆寫規則](#覆寫規則) · [路徑](#路徑) · [安裝](#安裝) · [環境變數與命令列](#環境變數與命令列) · [Binder 擴充](#binder-擴充) · [MIT 授權](#mit-授權)
+[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#安裝) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![English](https://img.shields.io/badge/docs-English-007f83)](README.md) [![日本語](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E-8661c5)](README_JA.md)
+
+[使用方式](#使用方式) · [套件特性](#套件特性) · [覆寫規則](#覆寫規則) · [路徑](#路徑) · [安裝](#安裝) · [環境變數與命令列](#環境變數與命令列) · [Binder 擴充](#binder-擴充) · [MIT 授權](#mit-授權)
 
 ConfigLoader 讓**同一份建置適配多種使用情境**。提供應用程式藉由超高的彈性設計潛在的配置，以多層次回滾機制達成大幅調配運行時行為的能力。
 

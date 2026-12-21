@@ -2,7 +2,9 @@
 
 ![](Documentation~/images/config-loader.svg)
 
-[English](README.md) · [繁體中文](README_TC.md) · [使い方](#使い方) · [主な機能](#主な機能) · [上書きルール](#上書きルール) · [パス](#パス) · [インストール](#インストール) · [環境変数とコマンドライン](#環境変数とコマンドライン) · [Binder 拡張](#binder-拡張) · [MIT ライセンス](#mit-ライセンス)
+[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#インストール) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![English](https://img.shields.io/badge/docs-English-007f83)](README.md) [![繁體中文](https://img.shields.io/badge/docs-%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md)
+
+[使い方](#使い方) · [主な機能](#主な機能) · [上書きルール](#上書きルール) · [パス](#パス) · [インストール](#インストール) · [環境変数とコマンドライン](#環境変数とコマンドライン) · [Binder 拡張](#binder-拡張) · [MIT ライセンス](#mit-ライセンス)
 
 ConfigLoader を使えば、**1 つの Unity ビルドをさまざまな用途に対応させられます**。設定を重ねて実行時の挙動を調整でき、上書きを個別に外すと前の値に戻せます。
 

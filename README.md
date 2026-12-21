@@ -2,7 +2,9 @@
 
 ![](Documentation~/images/config-loader.svg)
 
-[繁體中文](README_TC.md) · [日本語](README_JA.md) · [Quick start](#quick-start) · [Features](#features) · [Override rules](#override-rules) · [Paths](#paths) · [Installation](#installation) · [Environment variables and command line](#environment-variables-and-command-line) · [Binder extensions](#binder-extensions) · [MIT license](#mit-license)
+[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#installation) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![繁體中文](https://img.shields.io/badge/docs-%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md) [![日本語](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E-8661c5)](README_JA.md)
+
+[Quick start](#quick-start) · [Features](#features) · [Override rules](#override-rules) · [Paths](#paths) · [Installation](#installation) · [Environment variables and command line](#environment-variables-and-command-line) · [Binder extensions](#binder-extensions) · [MIT license](#mit-license)
 
 ConfigLoader lets you **adapt one Unity build to multiple scenarios**. Layer configuration files and other sources to change runtime behavior, then remove individual overrides to fall back to earlier values.
 
