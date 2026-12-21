@@ -1,5 +1,7 @@
 # HyPack.ConfigLoader
 
+![](Documentation~/images/config-loader.svg)
+
 [English](README.md) · [繁體中文](README_TC.md) · [使い方](#使い方) · [主な機能](#主な機能) · [上書きルール](#上書きルール) · [パス](#パス) · [インストール](#インストール) · [環境変数とコマンドライン](#環境変数とコマンドライン) · [Binder 拡張](#binder-拡張) · [MIT ライセンス](#mit-ライセンス)
 
 ConfigLoader を使えば、**1 つの Unity ビルドをさまざまな用途に対応させられます**。設定を重ねて実行時の挙動を調整でき、上書きを個別に外すと前の値に戻せます。
@@ -50,9 +52,11 @@ flowchart TB
 
 型名から末尾の `Config` または `Setting` を除いた名前がセクション名になります。`GameConfig` と `GameSetting` は `Game` セクションを共有し、`Game:Duration` のようなキーを使います。
 
+Config と Setting には、getter と setter がともに公開されたプロパティが 1 つ以上必要です。フィールドは無視されます。`Find<T>()` は型や命名が規則に合わない場合に `ArgumentException` をスローし、有効な型に対応するインスタンスがない場合は `null` を返します。
+
 ### 1. TOML を読み込む
 
-**設定モデル**には、引数なしの公開コンストラクターと、getter／setter がともに公開されているプロパティが必要です。
+**設定モデル**には、引数なしの公開コンストラクターが必要です。
 
 ```csharp
 public sealed class GameConfig
@@ -370,6 +374,8 @@ flowchart TB
 | Windows / Linux | 実行ファイルと同じ階層の `Configs/` |
 | macOS | `.app` と同じ階層の `Configs/` |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
+
+`With<T>(path)` は常に相対パスを受け取ります。`PathType.Absolute` には完全修飾パスを、それ以外には相対パスを指定します。ファイルと基準ディレクトリのパスには空文字列や空白だけの文字列は使えません。
 
 `WithBasePath(PathType.StreamingAssets, "Venue")` で基準ディレクトリを `StreamingAssets/Venue/` に設定します。`With<T>(kind, path)` または `WithUniversalCustomConfigRoot<T>(path)` を使えば、ファイル単位でこの設定を無視できます。
 

@@ -1,5 +1,7 @@
 # HyPack.ConfigLoader
 
+![](Documentation~/images/config-loader.svg)
+
 [繁體中文](README_TC.md) · [日本語](README_JA.md) · [Quick start](#quick-start) · [Features](#features) · [Override rules](#override-rules) · [Paths](#paths) · [Installation](#installation) · [Environment variables and command line](#environment-variables-and-command-line) · [Binder extensions](#binder-extensions) · [MIT license](#mit-license)
 
 ConfigLoader lets you **adapt one Unity build to multiple scenarios**. Layer configuration files and other sources to change runtime behavior, then remove individual overrides to fall back to earlier values.
@@ -50,9 +52,11 @@ Dashed boxes mark optional sources and results. The dashed arrow marks SO write-
 
 The section name is the type name without the `Config` or `Setting` suffix. Both `GameConfig` and `GameSetting` use the `Game` section, with keys such as `Game:Duration`.
 
+Config and Setting types need at least one property with a public getter and setter. The loader ignores fields. `Find<T>()` throws `ArgumentException` for invalid types or suffixes and returns `null` for a valid type with no instance.
+
 ### 1. Read a TOML file
 
-The **configuration model** needs a public parameterless constructor and properties with public getters and setters.
+The **configuration model** needs a public parameterless constructor.
 
 ```csharp
 public sealed class GameConfig
@@ -372,6 +376,8 @@ To keep an earlier TOML table, comment out the entire override, including its he
 | Windows / Linux | `Configs/` next to the executable |
 | macOS | `Configs/` next to the `.app` bundle |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
+
+`With<T>(path)` always takes a relative path. `PathType.Absolute` requires a fully qualified path. All other path types require relative paths. File and base paths cannot be empty or whitespace.
 
 `WithBasePath(PathType.StreamingAssets, "Venue")` sets the base directory to `StreamingAssets/Venue/`. Bypass it for individual files with `With<T>(kind, path)` or `WithUniversalCustomConfigRoot<T>(path)`.
 

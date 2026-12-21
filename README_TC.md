@@ -1,5 +1,7 @@
 # HyPack.ConfigLoader
 
+![](Documentation~/images/config-loader.svg)
+
 [English](README.md) · [日本語](README_JA.md) · [使用方式](#使用方式) · [套件特性](#套件特性) · [覆寫規則](#覆寫規則) · [路徑](#路徑) · [安裝](#安裝) · [環境變數與命令列](#環境變數與命令列) · [Binder 擴充](#binder-擴充) · [MIT 授權](#mit-授權)
 
 ConfigLoader 讓**同一份建置適配多種使用情境**。提供應用程式藉由超高的彈性設計潛在的配置，以多層次回滾機制達成大幅調配運行時行為的能力。
@@ -50,9 +52,11 @@ flowchart TB
 
 型別名稱移除 `Config` 或 `Setting` 後綴即為區段鍵名。`GameConfig` 與 `GameSetting` 共用 `Game`，鍵名如 `Game:Duration`。
 
+Config 與 Setting 至少須有一個公開可讀寫屬性，欄位不參與映射。`Find<T>()` 查詢不符命名或型別規則時拋出 `ArgumentException`，合法型別無實例時回傳 `null`。
+
 ### 1. 讀取 TOML
 
-**配置模型**　須有公開無參數建構子與公開可讀寫屬性。
+**配置模型**　須有公開無參數建構子。
 
 ```csharp
 public sealed class GameConfig
@@ -370,6 +374,8 @@ flowchart TB
 | Windows / Linux | 執行檔同層的 `Configs/` |
 | macOS | `.app` 同層的 `Configs/` |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
+
+`With<T>(path)` 一律使用相對路徑。指定 `PathType.Absolute` 時須傳完整絕對路徑，其餘策略只接受相對路徑。檔案與基準路徑皆不可為空或全空白。
 
 `WithBasePath(PathType.StreamingAssets, "Venue")` 以 `StreamingAssets/Venue/` 為基準。用 `With<T>(kind, path)` 或 `WithUniversalCustomConfigRoot<T>(path)` 可逐檔略過此設定。
 
