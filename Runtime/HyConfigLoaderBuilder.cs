@@ -27,7 +27,7 @@ namespace HyPack.ConfigLoader
         private (PathType Kind, string Path) m_BasePath = (PathType.UniversalCustomConfigRoot, string.Empty);
         private static readonly SettingContractResolver s_ContractResolver = new();
 
-        public HyConfigLoaderBuilder WithScriptableObjectSetting<TSetting>(TSetting setting, bool overrideFromConfig = true)
+        public HyConfigLoaderBuilder WithScriptableObjectSetting<TSetting>(TSetting setting, bool overrideFromMergeValue = true)
             where TSetting : ScriptableObject
         {
             if (setting == null) return this;
@@ -35,8 +35,8 @@ namespace HyPack.ConfigLoader
             var section = ConventionKey.FromSetting(setting.GetType());
             m_Sources.Add(state =>
             {
-                state.Tree.MergeSection(section, JObject.FromObject(setting, state.Serializer));
-                state.Settings.Add((setting, section, overrideFromConfig));
+                state.MergedValues.MergeSection(section, JObject.FromObject(setting, state.Serializer));
+                state.Settings.Add((setting, section, overrideFromMergeValue));
             });
             return this;
         }
@@ -50,10 +50,10 @@ namespace HyPack.ConfigLoader
             return this;
         }
 
-        public HyConfigLoaderBuilder With<TConfig>(string path, bool log = false) where TConfig : class, new()
-            => With<TConfig>(m_BasePath.Kind, Path.Combine(m_BasePath.Path, path), log);
+        public HyConfigLoaderBuilder With<TConfig>(string path, bool logActualPath = false) where TConfig : class, new()
+            => With<TConfig>(m_BasePath.Kind, Path.Combine(m_BasePath.Path, path), logActualPath);
 
-        public HyConfigLoaderBuilder With<TConfig>(PathType kind, string path, bool log = false)
+        public HyConfigLoaderBuilder With<TConfig>(PathType kind, string path, bool logActualPath = false)
             where TConfig : class, new()
         {
             var type = typeof(TConfig);
@@ -62,7 +62,7 @@ namespace HyPack.ConfigLoader
             {
                 var absolutePath = ResolvePath(kind, path);
                 var exists = File.Exists(absolutePath);
-                if (log)
+                if (logActualPath)
                 {
                     var action = exists ? "Loading" : "File not found";
                     Debug.Log($"[{nameof(HyConfigLoaderBuilder)}][{nameof(Build)}] {action} for {type.Name} ({kind}): {absolutePath}");
@@ -70,15 +70,14 @@ namespace HyPack.ConfigLoader
 
                 if (!exists) return;
 
-                state.Tree.MergeSection(section, ConfigTree.ReadFile(absolutePath));
-                state.Configs[type] = (section, static () => new TConfig());
+                state.MergeFile<TConfig>(section, ConfigTree.ReadFile(absolutePath));
             });
             return this;
         }
 
-        public HyConfigLoaderBuilder WithUniversalCustomConfigRoot<TConfig>(string relativePath, bool log = false)
+        public HyConfigLoaderBuilder WithUniversalCustomConfigRoot<TConfig>(string relativePath, bool logActualPath = false)
             where TConfig : class, new()
-            => With<TConfig>(PathType.UniversalCustomConfigRoot, relativePath, log);
+            => With<TConfig>(PathType.UniversalCustomConfigRoot, relativePath, logActualPath);
 
         public HyConfigLoaderBuilder WithConfigurationBuilder(Action<IConfigurationBuilder> configure)
         {
@@ -88,7 +87,7 @@ namespace HyPack.ConfigLoader
                 configure(builder);
                 var configuration = builder.Build();
                 using var lifetime = configuration as IDisposable;
-                state.Tree.MergeConfiguration(configuration);
+                state.MergedValues.MergeConfiguration(configuration);
             });
             return this;
         }
@@ -104,8 +103,8 @@ namespace HyPack.ConfigLoader
 
         private sealed class BuildState
         {
-            public readonly ConfigTree Tree = new();
-            public readonly Dictionary<Type, (string Section, Func<object> Create)> Configs = new();
+            public readonly ConfigTree MergedValues = new();
+            private readonly Dictionary<Type, (string Section, ConfigTree Files, Func<object> Create)> m_Configs = new();
             public readonly List<(ScriptableObject Setting, string Section, bool WriteBack)> Settings = new();
             public readonly JsonSerializer Serializer = JsonSerializer.Create(new JsonSerializerSettings
             {
@@ -114,21 +113,34 @@ namespace HyPack.ConfigLoader
                 MetadataPropertyHandling = MetadataPropertyHandling.Ignore
             });
 
+            public void MergeFile<TConfig>(string section, JObject file) where TConfig : class, new()
+            {
+                var type = typeof(TConfig);
+                if (!m_Configs.TryGetValue(type, out var config))
+                {
+                    config = (section, new ConfigTree(), static () => new TConfig());
+                    m_Configs.Add(type, config);
+                }
+
+                config.Files.MergeSection(section, (JObject)file.DeepClone());
+                MergedValues.MergeSection(section, file);
+            }
+
             public HyConfigLoader CreateLoader()
             {
-                var snapshot = Tree.Flatten();
+                var snapshot = MergedValues.Flatten();
                 var resolved = new Dictionary<Type, object>();
-                foreach (var (type, config) in Configs)
+                foreach (var (type, config) in m_Configs)
                 {
                     var instance = config.Create();
-                    Tree.Populate(config.Section, instance, Serializer);
+                    config.Files.Populate(config.Section, instance, Serializer);
                     resolved[type] = instance;
                 }
 
                 foreach (var (setting, section, writeBack) in Settings)
                 {
                     if (writeBack)
-                        Tree.Populate(section, setting, Serializer);
+                        MergedValues.Populate(section, setting, Serializer);
                     resolved[setting.GetType()] = setting;
                 }
 
