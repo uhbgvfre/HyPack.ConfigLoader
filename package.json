@@ -1,6 +1,6 @@
 {
   "name": "com.hypack.configloader",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "displayName": "HyPack.ConfigLoader",
   "description": "Merge ScriptableObject settings, TOML, JSON and .NET configuration providers in registration order for Unity.",
   "license": "MIT",
