@@ -388,7 +388,9 @@ flowchart TB
 - `Tomlyn` · TOML 解析
 - `Newtonsoft.Json` · JSON 解析、合成與回填
 
-### 安裝步驟
+以下兩種方式擇一。UPM 都會從 Git 安裝 [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0)，並從 Unity 官方 Registry 自動取得 `Newtonsoft.Json`。同一個 DLL 請只採用一種來源。
+
+### Git URL + NuGetForUnity
 
 1. 在 **Unity Package Manager → Install package from Git URL** 安裝 [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)。
 
@@ -396,13 +398,34 @@ flowchart TB
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. 用 **NuGetForUnity** 安裝 `Microsoft.Extensions.Configuration`、`Tomlyn`。其他套件見[選配擴充](#選配擴充)。
+2. 透過 NuGetForUnity 安裝 `Microsoft.Extensions.Configuration` 與 `Tomlyn`。
 
-3. 同樣用 Git URL 安裝 **HyPack.ConfigLoader**。UPM 自動安裝 `Newtonsoft.Json`。
+3. 回到 **Install package from Git URL**，安裝 HyPack.ConfigLoader。
 
    ```text
-   https://github.com/uhbgvfre/HyPack.ConfigLoader.git
+   https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
+
+### UPM manifest + UnityNuGet
+
+將以下項目合入專案的 `Packages/manifest.json`，保留既有設定。[OpenUPM](https://openupm.com/nuget/) 提供 `org.nuget` 依賴。若已內嵌本套件，省略 `com.hypack.configloader`。
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": ["org.nuget"]
+    }
+  ],
+  "dependencies": {
+    "com.hypack.configloader": "https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0",
+    "org.nuget.microsoft.extensions.configuration": "11.0.1",
+    "org.nuget.tomlyn": "2.11.2"
+  }
+}
+```
 
 使用端若有 `.asmdef`，加入 `HyPack.ConfigLoader` 參考。
 
@@ -410,8 +433,19 @@ flowchart TB
 
 - **Binder（推薦）**　`Microsoft.Extensions.Configuration.Binder` 可從 Root 讀取強型別值、建立物件或用 `Bind()` 填入既有實例。
 - **命令列**　`Microsoft.Extensions.Configuration.CommandLine` 只覆寫本次啟動的配置，例如 `Game.exe --Game:Duration=45`。
+- **環境變數**　`Microsoft.Extensions.Configuration.EnvironmentVariables` 可讀取 `HYPACK_Game__Duration=90` 等環境變數。
 
 `GetRoot()`、`Find<T>()` 與 SO 回填均無需 Binder。
+
+使用 UnityNuGet 時，按需將以下項目加入 `dependencies`。
+
+```json
+{
+  "org.nuget.microsoft.extensions.configuration.binder": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.commandline": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.environmentvariables": "11.0.1"
+}
+```
 
 **整合範例**　沿用第 1 節的 `Game.toml`，加入 `using System;` 與 `using Microsoft.Extensions.Configuration;`。
 
@@ -434,7 +468,7 @@ var fileConfig = loader.Find<GameConfig>();                   // 檔案值 120�
 ```
 
 <details>
-<summary>Troubleshoot： 舊版 Unity Editor 安裝 Binder 後編譯失敗</summary>
+<summary>僅適用於 NuGetForUnity · 舊版 Unity Editor 安裝 Binder 後編譯失敗</summary>
 
 若錯誤來自 Binder 的原始碼產生器且無需此功能，選取標有 `RoslynAnalyzer` 的 Binder DLL。在 **Inspector → Asset Labels** 取消勾選 `RoslynAnalyzer`，保留 `NuGetForUnity`，再重新編譯。
 

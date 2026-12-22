@@ -388,21 +388,44 @@ flowchart TB
 - `Tomlyn` · TOML 파싱
 - `Newtonsoft.Json` · JSON 파싱, 설정 병합, 원본 SO에 값 반영
 
-### 설치 순서
+두 가지 방법 중 하나를 선택하세요. 두 방법 모두 UPM이 Git에서 [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0)을, Unity 공식 레지스트리에서 `Newtonsoft.Json`을 가져옵니다. 같은 DLL을 두 곳에서 설치하지 마세요.
 
-1. **Unity Package Manager → Install package from Git URL** 에서 [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)를 설치합니다.
+### Git URL + NuGetForUnity
+
+1. **Unity Package Manager → Install package from Git URL** 메뉴에서 [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)를 설치합니다.
 
    ```text
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. **NuGetForUnity**를 사용해 `Microsoft.Extensions.Configuration`과 `Tomlyn`을 설치합니다. 추가 패키지는 [선택 확장 기능](#선택-확장-기능)을 참고하세요.
+2. NuGetForUnity로 `Microsoft.Extensions.Configuration`과 `Tomlyn`을 설치합니다.
 
-3. 다시 **Install package from Git URL** 을 선택해 **HyPack.ConfigLoader**를 설치합니다. UPM이 `Newtonsoft.Json`을 자동으로 설치합니다.
+3. 다시 **Install package from Git URL** 메뉴에서 HyPack.ConfigLoader를 설치합니다.
 
    ```text
-   https://github.com/uhbgvfre/HyPack.ConfigLoader.git
+   https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
+
+### UPM manifest + UnityNuGet
+
+프로젝트의 `Packages/manifest.json`에 기존 설정을 유지한 채 아래 항목을 추가합니다. `org.nuget` 패키지는 [OpenUPM](https://openupm.com/nuget/)에서 가져옵니다. 이미 프로젝트에 패키지를 포함한 경우(Embedded) `com.hypack.configloader` 항목을 생략합니다.
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": ["org.nuget"]
+    }
+  ],
+  "dependencies": {
+    "com.hypack.configloader": "https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0",
+    "org.nuget.microsoft.extensions.configuration": "11.0.1",
+    "org.nuget.tomlyn": "2.11.2"
+  }
+}
+```
 
 사용하는 쪽에 `.asmdef`가 있다면 `HyPack.ConfigLoader` 참조를 추가합니다.
 
@@ -413,6 +436,16 @@ flowchart TB
 - **환경 변수** — `Microsoft.Extensions.Configuration.EnvironmentVariables`로 `HYPACK_Game__Duration=90`과 같은 환경 변수를 읽습니다.
 
 `GetRoot()`, `Find<T>()`, 원본 SO에 값을 반영하는 기능은 Binder 없이도 사용할 수 있습니다.
+
+UnityNuGet을 사용할 때는 아래 항목 중 필요한 것만 `dependencies`에 추가합니다.
+
+```json
+{
+  "org.nuget.microsoft.extensions.configuration.binder": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.commandline": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.environmentvariables": "11.0.1"
+}
+```
 
 **통합 예제** — 1번 예제의 `Game.toml`을 사용하고 `using System;`과 `using Microsoft.Extensions.Configuration;`을 추가합니다.
 
@@ -435,7 +468,7 @@ var fileConfig = loader.Find<GameConfig>();                   // 파일 값은 1
 ```
 
 <details>
-<summary>문제 해결 · 구버전 Unity 에디터에서 Binder 설치 후 컴파일 오류가 발생하는 경우</summary>
+<summary>NuGetForUnity 전용 · 구버전 Unity 에디터에서 Binder 설치 후 컴파일 오류가 발생하는 경우</summary>
 
 Binder 소스 생성기에서 오류가 발생하고 해당 기능이 필요 없다면 `RoslynAnalyzer` 라벨이 붙은 Binder DLL을 선택합니다. **Inspector → Asset Labels** 에서 `NuGetForUnity`는 그대로 두고 `RoslynAnalyzer`만 선택 해제한 뒤 다시 컴파일합니다.
 

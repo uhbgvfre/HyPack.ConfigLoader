@@ -388,7 +388,9 @@ flowchart TB
 - `Tomlyn` · TOML の解析
 - `Newtonsoft.Json` · JSON の解析、設定の合成、書き戻し
 
-### インストール手順
+以下のどちらかを選びます。どちらも UPM が Git から [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0) を、Unity 公式レジストリから `Newtonsoft.Json` を取得します。同じ DLL を複数の経路から導入しないでください。
+
+### Git URL + NuGetForUnity
 
 1. **Unity Package Manager → Install package from Git URL** から [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity) をインストールします。
 
@@ -396,13 +398,34 @@ flowchart TB
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. **NuGetForUnity** で `Microsoft.Extensions.Configuration` と `Tomlyn` をインストールします。追加パッケージは[オプションの拡張機能](#オプションの拡張機能)をご覧ください。
+2. NuGetForUnity で `Microsoft.Extensions.Configuration` と `Tomlyn` をインストールします。
 
-3. Unity Package Manager で次の Git URL から **HyPack.ConfigLoader** をインストールします。`Newtonsoft.Json` は UPM が自動でインストールします。
+3. もう一度 **Install package from Git URL** を選び、HyPack.ConfigLoader をインストールします。
 
    ```text
-   https://github.com/uhbgvfre/HyPack.ConfigLoader.git
+   https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
+
+### UPM manifest + UnityNuGet
+
+プロジェクトの `Packages/manifest.json` に、既存の設定を残したまま以下の項目を追加します。`org.nuget` の依存パッケージは [OpenUPM](https://openupm.com/nuget/) から取得します。本パッケージを埋め込み済みの場合は `com.hypack.configloader` を省略します。
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": ["org.nuget"]
+    }
+  ],
+  "dependencies": {
+    "com.hypack.configloader": "https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0",
+    "org.nuget.microsoft.extensions.configuration": "11.0.1",
+    "org.nuget.tomlyn": "2.11.2"
+  }
+}
+```
 
 利用側に `.asmdef` がある場合は、`HyPack.ConfigLoader` への参照を追加します。
 
@@ -410,8 +433,19 @@ flowchart TB
 
 - **Binder（推奨）**　`Microsoft.Extensions.Configuration.Binder` を使うと、Root から型を指定して値を取得したり、オブジェクトを作成したり、`Bind()` で既存のインスタンスに値を設定したりできます。
 - **コマンドライン**　`Microsoft.Extensions.Configuration.CommandLine` を使えば、`Game.exe --Game:Duration=45` のように今回の起動だけ設定を上書きできます。
+- **環境変数**　`Microsoft.Extensions.Configuration.EnvironmentVariables` で `HYPACK_Game__Duration=90` などの環境変数を読み取れます。
 
 `GetRoot()`、`Find<T>()`、SO への書き戻しには Binder は不要です。
+
+UnityNuGet を使う場合は、以下から必要な項目だけを `dependencies` に追加します。
+
+```json
+{
+  "org.nuget.microsoft.extensions.configuration.binder": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.commandline": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.environmentvariables": "11.0.1"
+}
+```
 
 **併用例**　例 1 の `Game.toml` を使い、スクリプトの先頭に `using System;` と `using Microsoft.Extensions.Configuration;` を追加します。
 
@@ -434,7 +468,7 @@ var fileConfig = loader.Find<GameConfig>();                   // ファイルの
 ```
 
 <details>
-<summary>トラブルシューティング · 古い Unity Editor で Binder の導入後にコンパイルが失敗する場合</summary>
+<summary>NuGetForUnity のみ · 古い Unity Editor で Binder の導入後にコンパイルが失敗する場合</summary>
 
 Binder のソースジェネレーターが原因で、その機能を使わない場合は、`RoslynAnalyzer` ラベルの付いた Binder の DLL を選択します。**Inspector → Asset Labels** で `NuGetForUnity` はチェックしたまま `RoslynAnalyzer` のチェックを外し、再コンパイルします。
 

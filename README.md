@@ -392,7 +392,9 @@ By default, `With<T>(path)` resolves relative paths from the platform’s `Confi
 - `Tomlyn` · TOML parsing
 - `Newtonsoft.Json` · JSON parsing, configuration composition, and write-back
 
-### Installation steps
+Choose one method. Both use UPM to install [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0) from Git and `Newtonsoft.Json` from the Unity registry. Use only one source per DLL.
+
+### Git URL + NuGetForUnity
 
 1. In **Unity Package Manager → Install package from Git URL**, install [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity).
 
@@ -400,13 +402,34 @@ By default, `With<T>(path)` resolves relative paths from the platform’s `Confi
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. Use **NuGetForUnity** to install `Microsoft.Extensions.Configuration` and `Tomlyn`. For additional packages, see [Optional extensions](#optional-extensions).
+2. Use NuGetForUnity to install `Microsoft.Extensions.Configuration` and `Tomlyn`.
 
-3. Install **HyPack.ConfigLoader** from the Git URL below. UPM installs `Newtonsoft.Json` automatically.
+3. Use **Install package from Git URL** again to install HyPack.ConfigLoader.
 
    ```text
-   https://github.com/uhbgvfre/HyPack.ConfigLoader.git
+   https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
+
+### UPM manifest + UnityNuGet
+
+Merge these entries into your project’s `Packages/manifest.json`, keeping existing entries. [OpenUPM](https://openupm.com/nuget/) supplies the `org.nuget` dependencies. Omit `com.hypack.configloader` if the package is already embedded.
+
+```json
+{
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": ["org.nuget"]
+    }
+  ],
+  "dependencies": {
+    "com.hypack.configloader": "https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0",
+    "org.nuget.microsoft.extensions.configuration": "11.0.1",
+    "org.nuget.tomlyn": "2.11.2"
+  }
+}
+```
 
 If your scripts use an `.asmdef`, add a reference to `HyPack.ConfigLoader`.
 
@@ -414,8 +437,19 @@ If your scripts use an `.asmdef`, add a reference to `HyPack.ConfigLoader`.
 
 - **Binder (recommended)** · `Microsoft.Extensions.Configuration.Binder` lets you read typed values from the root, create objects, or populate an existing instance with `Bind()`.
 - **Command line** · `Microsoft.Extensions.Configuration.CommandLine` applies overrides for a single launch, as in `Game.exe --Game:Duration=45`.
+- **Environment variables** · `Microsoft.Extensions.Configuration.EnvironmentVariables` reads values such as `HYPACK_Game__Duration=90`.
 
 `GetRoot()`, `Find<T>()`, and SO write-back work without Binder.
+
+With UnityNuGet, add only the entries you need to `dependencies`.
+
+```json
+{
+  "org.nuget.microsoft.extensions.configuration.binder": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.commandline": "11.0.1",
+  "org.nuget.microsoft.extensions.configuration.environmentvariables": "11.0.1"
+}
+```
 
 **Combined example.** Reuse `Game.toml` from example 1. Add `using System;` and `using Microsoft.Extensions.Configuration;` at the top of your script.
 
@@ -438,7 +472,7 @@ var fileConfig = loader.Find<GameConfig>();                   // 120 from the fi
 ```
 
 <details>
-<summary>Troubleshooting · Compilation fails in an older Unity Editor after installing Binder</summary>
+<summary>NuGetForUnity only · Binder compilation errors in older Unity Editors</summary>
 
 If Binder’s source generator causes the error and you don’t need it, select the Binder DLL labeled `RoslynAnalyzer`. Under **Inspector → Asset Labels**, uncheck `RoslynAnalyzer`, leave `NuGetForUnity` checked, and recompile.
 
