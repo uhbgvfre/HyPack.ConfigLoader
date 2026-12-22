@@ -2,20 +2,20 @@
 
 ![](Documentation~/images/config-loader.svg)
 
-[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#installation) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![繁體中文](https://img.shields.io/badge/docs-%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md) [![日本語](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E-8661c5)](README_JA.md)
+[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#installation) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![正體中文](https://img.shields.io/badge/docs-%E6%AD%A3%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md) [![日本語](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E-8661c5)](README_JA.md)
 
-[Quick start](#quick-start) · [Features](#features) · [Override rules](#override-rules) · [Paths](#paths) · [Installation](#installation) · [Environment variables and command line](#environment-variables-and-command-line) · [Binder extensions](#binder-extensions) · [MIT license](#mit-license)
+[Quick start](#quick-start) · [Features](#features) · [Override rules](#override-rules) · [UniversalCustomConfigRoot](#universalcustomconfigroot) · [Installation](#installation) · [Optional extensions](#optional-extensions) · [MIT license](#mit-license)
 
-ConfigLoader lets you **adapt one Unity build to multiple scenarios**. Layer configuration files and other sources to change runtime behavior, then remove individual overrides to fall back to earlier values.
+ConfigLoader lets you **adapt one Unity build to many scenarios**. Layer configuration sources to change runtime behavior, then remove individual overrides to fall back to earlier values.
 
-The Unity Editor and the built application load configuration the same way. ConfigLoader uses the **Builder pattern** and models its override rules on `Microsoft.Extensions.Configuration`.
+ConfigLoader extends `Microsoft.Extensions.Configuration` so the Unity Editor and your built application can load settings the same way.
 
-Combine ScriptableObjects, TOML or JSON files, and .NET providers at the composition root. Choose a base directory for each file. **For any given key, the last registration wins.**
+At the composition root, combine ScriptableObjects, TOML or JSON files, and .NET providers. You can choose a base directory for each file. **For any given key, the last registration wins.**
 
 ### Configuration sources
 
-- **Config** maps external TOML or JSON files to a strongly typed model.
-- **Setting** uses an assigned ScriptableObject (SO) asset.
+- **Config** maps optional external TOML or JSON files to a strongly typed model.
+- **Setting** uses a reference to an existing ScriptableObject (SO) asset.
 - **IConfiguration** combines .NET providers for in-memory collections, existing configuration subtrees, XML, INI, JSON, environment variables, command-line arguments, and User Secrets.
 
 ```mermaid
@@ -42,11 +42,9 @@ Dashed boxes mark optional sources and results. The dashed arrow marks SO write-
 
 ### Choosing how to read values
 
-| Use case | API | What you get |
-| --- | --- | --- |
-| Stable reads | `GetRoot()` | The authoritative read-only snapshot of all sources. Empty if no sources are present. |
-| Enable or disable a module | `Find<GameConfig>()` | Values from files registered for this type only. Returns `null` if all are missing. |
-| Live tuning | `Find<GameSetting>()` | The original SO instance, or `null` if none was registered. |
+- **Stable reads** · `GetRoot()` returns the authoritative read-only snapshot of all sources. With no sources, the snapshot is empty.
+- **Module activation** · `Find<GameConfig>()` combines only files registered for that type. It returns `null` if all of them are missing.
+- **Live tuning** · `Find<GameSetting>()` returns the original SO instance, or `null` if none was registered.
 
 ## Quick start
 
@@ -54,11 +52,11 @@ Dashed boxes mark optional sources and results. The dashed arrow marks SO write-
 
 The section name is the type name without the `Config` or `Setting` suffix. Both `GameConfig` and `GameSetting` use the `Game` section, with keys such as `Game:Duration`.
 
-Config and Setting types need at least one property with a public getter and setter. The loader ignores fields. `Find<T>()` throws `ArgumentException` for invalid types or suffixes and returns `null` for a valid type with no instance.
+Config and Setting types need at least one property with a public getter and setter. The loader ignores fields. `Find<T>()` returns `null` when no instance is available.
 
 ### 1. Read a TOML file
 
-The **configuration model** needs a public parameterless constructor.
+A **file-based configuration model** must have a public parameterless constructor and a type name ending in `Config`.
 
 ```csharp
 public sealed class GameConfig
@@ -76,15 +74,15 @@ var loader = new HyConfigLoaderBuilder()
     .Build();
 
 var config = loader.Find<GameConfig>(); // null if missing. Use ?? new() for model defaults.
-var moduleEnabled = config != null;     // Skip module initialization when config is null
+var moduleEnabled = config != null;     // Skip module initialization if the file is missing
 ```
 
 **Configs/Game.toml**
 
-TOML is my first choice for files people edit by hand.
+For files you edit by hand, TOML is my top pick.
 
 ```toml
-Duration = 120 # GameConfig defines the section, so omit [Game]
+Duration = 120 # The loader infers the section from GameConfig, so omit [Game]
 # Duration = 60
 ```
 
@@ -99,7 +97,7 @@ flowchart TB
 
 > Create `Configs/` next to `Assets/`. Unity does not copy these files into the build, so you can deploy and update them independently.
 
-Rename the file to `_Game.toml` or `.Game.toml` to temporarily disable the override or leave a template for on-site staff.
+Rename the file to `_Game.toml` or `.Game.toml` to temporarily disable the override or leave a template for on-site administrators.
 
 ### 2. Use in-memory settings only
 
@@ -144,11 +142,11 @@ public sealed class GameSetting : ScriptableObject
 }
 ```
 
-Create the asset via **Assets → Create → Config → GameSetting** and assign it to `m_Setting`.
+Create the asset via **Assets → Create → Config → GameSetting** and assign it to the `m_Setting` field.
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
-    .WithScriptableObjectSetting(m_Setting) // Use the reference assigned in the Inspector
+    .WithScriptableObjectSetting(m_Setting) // Register the serialized reference to the existing SO
     .Build();
 
 var setting = loader.Find<GameSetting>();         // Inspector edits are visible immediately through this reference
@@ -169,10 +167,10 @@ flowchart LR
 ```csharp
 var builder = new HyConfigLoaderBuilder()
     .WithScriptableObjectSetting(m_Setting,
-        overrideFromMergeValue: true) // Write-back is on by default. Set to false to keep 60.
+        overrideFromMergeValue: true) // Write back merged values after flattening (default). Use false to keep runtime edits.
     .With<GameConfig>("Game.toml");
 
-var loader = builder.Build(); // Each build rereads the files and current SO values
+var loader = builder.Build();
 
 var duration = loader.GetRoot()["Game:Duration"]; // "120"
 var setting = loader.Find<GameSetting>();         // The original SO now holds 120
@@ -257,80 +255,93 @@ flowchart TB
 | File → Provider → SO | 60 | 120 | 60 |
 | SO → Provider (file missing) | 90 | `null` | 90 |
 
-### 7. Run an English-only event at the Taoyuan venue
+### 7. Taoyuan time trial · Double points, backup controls, and on-site diagnostics
 
-**One build serves every venue. Staff just rename a file.** Keep the event template at `Configs/Venue/_Game.show.toml`. Remove the leading `_` before the English-only event and put it back afterward. **The change takes effect next round without a rebuild.**
+**The motion-tracking camera fails halfway through a double-points weekend.** Staff switch to button controls, and players keep earning double points. An engineer can turn on input diagnostics for a single run. No rebuild is needed.
+
+Reuse the venue settings from example 5. This example calls `Build()` at startup, so restart the app after renaming a file.
+
+| When | Action (files in `Configs/Venue/`) | After launch |
+| --- | --- | --- |
+| Normal operation | Keep `Camera.toml` with `DeviceIndex = 0` | Motion controls, 75 seconds, regular points |
+| Event starts | Rename `_Game.event.toml` to `Game.event.toml` | Motion controls, 45 seconds, double points |
+| Camera fails | Rename `Camera.toml` to `_Camera.toml` | Button controls, 45 seconds, double points |
+| Test the buttons | `Game.exe --Debug:ShowInput=true` | Show input states for this run only |
+| Event ends | Rename the event file back to `_Game.event.toml` | Button controls, 75 seconds, regular points |
+
+**Game.event.toml**
+
+Comment out `Duration` to keep Taoyuan’s 75-second rounds and still award double points.
 
 ```toml
-Languages = ["en-US"] # Replace the entire language list
-Duration = 90         # Comment this out to keep Taoyuan’s 75-second rounds
+Duration = 45
+ScoreMultiplier = 2
 ```
 
-```mermaid
-flowchart TB
-    B["Load settings at the start of each round"] --> F{"Does Game.show.toml exist?"}
-    F -->|No| A["Normal · Traditional Chinese, English, Japanese<br/>75 seconds per round"]
-    F -->|Yes| T["Game.show.toml"]:::opt
-    T -->|Duration = 90| E["English only<br/>90 seconds per round"]
-    T -->|Duration commented out| D["English only<br/>75 seconds per round"]
-    classDef opt stroke-dasharray:6 4
-```
-
-**Setup.** Reuse the shared and venue files from example 5. Register the optional event file in advance.
+Extend `GameConfig` from example 1 and add `CameraConfig`. To enable diagnostics for a single launch, install the [command-line provider](#optional-extensions).
 
 ```csharp
-var defaults = new Dictionary<string, string>
+public sealed class GameConfig
 {
-    ["Game:Languages:0"] = "zh-TW",
-    ["Game:Languages:1"] = "en-US",
-    ["UI:Captions:Color"] = "white"
-};
+    public int Duration { get; set; } = 100;
+    public int ScoreMultiplier { get; set; } = 1;
+}
 
+public sealed class CameraConfig { public int DeviceIndex { get; set; } }
+```
+
+```csharp
 var venues = new ConfigurationBuilder() // You can reuse an existing IConfiguration
     .AddInMemoryCollection(new Dictionary<string, string>
     {
-        ["Venues:Taoyuan:Game:Languages:2"] = "ja-JP", // Add Japanese in Taoyuan
-        ["Venues:Taoyuan:UI:Captions:Size"] = "36",
-        ["Venues:Kaohsiung:UI:Captions:Size"] = "40"
-    })
-    .Build();
+        ["Venues:Taoyuan:Camera:DeviceIndex"] = "1",
+        ["Venues:Taoyuan:Debug:ShowInput"] = "false"
+    }).Build();
 
-var builder = new HyConfigLoaderBuilder()
-    .WithConfigurationBuilder(b => b
-        .AddInMemoryCollection(defaults)
-        .AddConfiguration(venues.GetSection("Venues:Taoyuan"))) // Use only the Taoyuan subtree
-    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false)
-    .With<GameConfig>("Game.toml")          // Shared default of 120 seconds
+var debugArgs = System.Array.FindAll(System.Environment.GetCommandLineArgs(),
+    arg => arg.StartsWith("--Debug:ShowInput=", System.StringComparison.Ordinal));
+
+var loader = new HyConfigLoaderBuilder()
+    .WithConfigurationBuilder(b => b.AddConfiguration(venues.GetSection("Venues:Taoyuan")))
+    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false) // Keep the original SO values
+    .With<GameConfig>("Game.toml")       // Shared default of 120 seconds
     .WithBasePath("Venue")
-    .With<GameConfig>("Game.local.json")    // 75 seconds in Taoyuan
-    .With<GameConfig>("Game.show.toml");    // Optional event file
+    .With<GameConfig>("Game.local.json") // 75 seconds in Taoyuan
+    .With<GameConfig>("Game.event.toml") // 45 seconds and double points during the event
+    .With<CameraConfig>("Camera.toml")   // Fall back to buttons if the file is missing
+    .WithConfigurationBuilder(b => b.AddCommandLine(debugArgs))
+    .Build();
 ```
 
-**At runtime**, call `builder.Build()` at the start of each round to reload the settings. The loader does not watch files for changes.
+**At runtime**, the application handles input, diagnostics, and scoring.
 
 ```csharp
-var loader = builder.Build(); // Use this snapshot for the whole round
 var root = loader.GetRoot();
-var seconds = loader.Find<GameConfig>()?.Duration;         // 90 during the event, then 75
-var language = root["Game:Languages:0"];                   // en-US during the event
-var showLanguagePicker = root["Game:Languages:1"] != null; // Hide the picker if only one language is available
-var captionSize = root["UI:Captions:Size"];                // Keep Taoyuan’s caption size of 36
+if (loader.Find<CameraConfig>() is { } camera) InitializeCamera(camera);
+else InitializeButtons();
+
+if (root["Debug:ShowInput"] == "true") ShowInputOverlay();
+var seconds = int.Parse(root["Game:Duration"] ?? "60");
+var multiplier = int.Parse(root["Game:ScoreMultiplier"] ?? "1");
+StartChallenge(seconds, multiplier);
 ```
+
+**Button controls and input diagnostics during the event**
 
 ```mermaid
 flowchart TB
-    A["Shared defaults<br/>zh-TW, en-US · White captions"]:::opt --> P["Taoyuan<br/>zh-TW, en-US, ja-JP · White captions, size 36"]
-    V["Venues:Taoyuan<br/>Add Japanese · Font size 36"]:::opt --> P
-    S["GameSetting · 60"]:::opt --> M["Compose in registration order"]
-    P --> M
-    F["Game.toml · 120"]:::opt --> L["Game.local.json · 75"]:::opt
-    L --> T["Game.show.toml<br/>English only · 90"]:::opt
-    T -->|Replace language list| M
-    T -->|Files of this type| C["GameConfig · 90"]:::opt
-    S -.->|Write-back off| SO["Original SO · 60"]:::opt
-    M --> R["Root · 90 seconds per round<br/>Language picker hidden · White captions, size 36"]
+    L["Game.local.json · 75 seconds"]:::opt --> E["Game.event.toml<br/>45 seconds · Double points"]:::opt
+    V["Taoyuan subtree<br/>Camera 1 · Diagnostics off"]:::opt --> R["GetRoot()<br/>45 seconds · 2× points<br/>Camera 1 · Diagnostics on"]
+    E --> R
+    D["--Debug:ShowInput=true"]:::opt --> R
+    C["Camera.toml missing"]:::opt --> N["Find#lt;CameraConfig#gt;() = null"]
+    N --> B["Switch to buttons"]
+    R --> G["45 seconds · Double points"]
+    R --> O["Show input states"]
     classDef opt stroke-dasharray:6 4
 ```
+
+Even without `Camera.toml`, the root still contains the venue’s default camera index, `1`. Use `Find<CameraConfig>()` to decide whether to enable motion controls. Commenting out `DeviceIndex` still creates an instance. **Once the camera is fixed, restore the name `Camera.toml` and restart the app.**
 
 ## Features
 
@@ -360,17 +371,9 @@ Both the all-source and file-only snapshots use case-insensitive keys.
 
 To keep an earlier TOML table, comment out the entire override, including its header. An empty `[Spawn]` table clears that subtree.
 
-## Paths
+## UniversalCustomConfigRoot
 
-| `PathType` | Base path |
-| --- | --- |
-| `UniversalCustomConfigRoot` | **Recommended default.** Resolves `Configs/` for the current platform. |
-| `Absolute` | Uses the absolute path as supplied |
-| `StreamingAssets` | `Application.streamingAssetsPath` where direct file access is available |
-| `PersistentData` | `Application.persistentDataPath` |
-| `DataPath` | `Application.dataPath` (unsupported on Android, iOS, and WebGL) |
-
-### Default root directory
+By default, `With<T>(path)` resolves relative paths from the platform’s `Configs/` directory.
 
 | Platform | Default directory |
 | --- | --- |
@@ -379,9 +382,7 @@ To keep an earlier TOML table, comment out the entire override, including its he
 | macOS | `Configs/` next to the `.app` bundle |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
 
-`With<T>(path)` always takes a relative path. `PathType.Absolute` requires a fully qualified path. All other path types require relative paths. File and base paths cannot be empty or whitespace.
-
-`WithBasePath(PathType.StreamingAssets, "Venue")` sets the base directory to `StreamingAssets/Venue/`. Bypass it for individual files with `With<T>(kind, path)` or `WithUniversalCustomConfigRoot<T>(path)`.
+`WithBasePath("Venue")` resolves subsequent relative paths from `Configs/Venue/`. Use `WithUniversalCustomConfigRoot<T>(path)` to read a single file directly from `Configs/`.
 
 ## Installation
 
@@ -399,7 +400,7 @@ To keep an earlier TOML table, comment out the entire override, including its he
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. Use **NuGetForUnity** to install `Microsoft.Extensions.Configuration` and `Tomlyn`. Optional packages support [environment variables and the command line](#environment-variables-and-command-line) and [Binder extensions](#binder-extensions).
+2. Use **NuGetForUnity** to install `Microsoft.Extensions.Configuration` and `Tomlyn`. For additional packages, see [Optional extensions](#optional-extensions).
 
 3. Install **HyPack.ConfigLoader** from the Git URL below. UPM installs `Newtonsoft.Json` automatically.
 
@@ -409,62 +410,41 @@ To keep an earlier TOML table, comment out the entire override, including its he
 
 If your scripts use an `.asmdef`, add a reference to `HyPack.ConfigLoader`.
 
-## Environment variables and command line
+## Optional extensions
 
-For **optional startup overrides**, install either or both providers via NuGetForUnity. Neither requires Binder.
+- **Binder (recommended)** · `Microsoft.Extensions.Configuration.Binder` lets you read typed values from the root, create objects, or populate an existing instance with `Bind()`.
+- **Command line** · `Microsoft.Extensions.Configuration.CommandLine` applies overrides for a single launch, as in `Game.exe --Game:Duration=45`.
 
-| Use case | Package | Example |
-| --- | --- | --- |
-| Device defaults | `Microsoft.Extensions.Configuration.EnvironmentVariables` | `HYPACK_Game__Duration=90` |
-| One launch | `Microsoft.Extensions.Configuration.CommandLine` | `Game.exe --Game:Duration=45` |
+`GetRoot()`, `Find<T>()`, and SO write-back work without Binder.
 
-Reuse `Game.toml` from example 1. Add `using System;` and `using Microsoft.Extensions.Configuration;` at the top of your script.
+**Combined example.** Reuse `Game.toml` from example 1. Add `using System;` and `using Microsoft.Extensions.Configuration;` at the top of your script.
 
 ```csharp
 var gameArgs = Array.FindAll(Environment.GetCommandLineArgs(),
     arg => arg.StartsWith("--Game:", StringComparison.Ordinal)
-        && arg.Contains("=")); // Keep only --Game:key=value and skip Unity arguments
+        && arg.Contains("=")); // Skip Unity launch arguments
 
 var loader = new HyConfigLoaderBuilder()
-    .With<GameConfig>("Game.toml") // Shared value of 120
+    .With<GameConfig>("Game.toml") // 120
     .WithConfigurationBuilder(b => b
-        .AddEnvironmentVariables("HYPACK_") // Strip the prefix and convert __ to :
-        .AddCommandLine(gameArgs))           // Command-line arguments take precedence when registered last
+        .AddEnvironmentVariables("HYPACK_") // HYPACK_Game__Duration=90
+        .AddCommandLine(gameArgs))          // 45
     .Build();
 
-var duration = loader.GetRoot()["Game:Duration"];      // "45", or "90" without the command-line override
-var fileDuration = loader.Find<GameConfig>()?.Duration; // 120, the original file value
-```
-
-If you only need one provider, omit the other registration and its supporting code.
-
-## Binder extensions
-
-**Optional but recommended.** Install `Microsoft.Extensions.Configuration.Binder` via NuGetForUnity to read strongly typed values from the root, create objects, or populate an existing instance with `Bind()`. `GetRoot()`, `Find<T>()`, and SO write-back work without Binder.
-
-Use `loader` from example 6 to compare the file value with the provider override.
-
-```csharp
 var root = loader.GetRoot();
-var fileConfig = loader.Find<GameConfig>();                   // File value of 120
-var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // 90 from all sources
-var mergedDuration = root.GetValue<int>("Game:Duration");     // Read 90 directly as an integer
+var duration = root.GetValue<int>("Game:Duration");           // 45, or 90 without the command-line override
+var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // Merged value of 45
+var fileConfig = loader.Find<GameConfig>();                   // 120 from the file, or null if missing
 ```
 
-An SO or provider can supply values even when the file is missing. **Use `Find<GameConfig>()` to decide whether to enable the module.**
+<details>
+<summary>Troubleshooting · Compilation fails in an older Unity Editor after installing Binder</summary>
 
-### Troubleshooting
+If Binder’s source generator causes the error and you don’t need it, select the Binder DLL labeled `RoslynAnalyzer`. Under **Inspector → Asset Labels**, uncheck `RoslynAnalyzer`, leave `NuGetForUnity` checked, and recompile.
 
-**Compilation fails in an older Unity Editor after installing Binder**
+![Asset Labels for the Binder DLL](Documentation~/images/binder-roslyn-analyzer.png)
 
-If Binder’s source generator causes the error and you do not need it, you can disable it.
-
-1. In **Project**, search for `Microsoft.Extensions.Configuration.Binder` and select the DLL labeled `RoslynAnalyzer`.
-2. In **Inspector → Asset Labels**, uncheck `RoslynAnalyzer` and leave `NuGetForUnity` checked.
-3. Recompile and check the **Console**.
-4. Optionally, commit the `.meta` change to share it with your team.
-
-![Unity Inspector showing RoslynAnalyzer still checked under Asset Labels](Documentation~/images/binder-roslyn-analyzer.png)
+</details>
 
 ## MIT license
 

@@ -2,20 +2,20 @@
 
 ![](Documentation~/images/config-loader.svg)
 
-[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#インストール) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![English](https://img.shields.io/badge/docs-English-007f83)](README.md) [![繁體中文](https://img.shields.io/badge/docs-%E7%B9%81%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md)
+[![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#インストール) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![English](https://img.shields.io/badge/docs-English-007f83)](README.md) [![正體中文](https://img.shields.io/badge/docs-%E6%AD%A3%E9%AB%94%E4%B8%AD%E6%96%87-d94b4b)](README_TC.md)
 
-[使い方](#使い方) · [主な機能](#主な機能) · [上書きルール](#上書きルール) · [パス](#パス) · [インストール](#インストール) · [環境変数とコマンドライン](#環境変数とコマンドライン) · [Binder 拡張](#binder-拡張) · [MIT ライセンス](#mit-ライセンス)
+[使い方](#使い方) · [主な機能](#主な機能) · [上書きルール](#上書きルール) · [UniversalCustomConfigRoot](#universalcustomconfigroot) · [インストール](#インストール) · [オプションの拡張機能](#オプションの拡張機能) · [MIT ライセンス](#mit-ライセンス)
 
-ConfigLoader を使えば、**1 つの Unity ビルドをさまざまな用途に対応させられます**。設定を重ねて実行時の挙動を調整でき、上書きを個別に外すと前の値に戻せます。
+ConfigLoader を使えば、**同じ Unity ビルドをさまざまな用途に使い分けられます**。設定を重ねて実行時の挙動を調整し、必要に応じて上書きを個別に解除して以前の値に戻せます。
 
-Unity Editor とビルド後のアプリで設定の読み込み手順は共通です。ConfigLoader は **Builder パターン**を採用し、`Microsoft.Extensions.Configuration` に倣って複数の設定ソースを重ねます。
+ConfigLoader は `Microsoft.Extensions.Configuration` の機能を拡張し、Unity Editor とビルド後のアプリで同じ手順で設定を読み込めるようにします。
 
-アプリの起動時に ScriptableObject、TOML／JSON ファイル、.NET プロバイダーを組み合わせ、ファイルごとに基準ディレクトリを指定できます。**同じキーは後から登録した値が優先されます。**
+アプリの初期化時に、ScriptableObject、TOML／JSON ファイル、.NET プロバイダーを組み合わせます。基準ディレクトリはファイルごとに指定できます。**同じキーは後から登録した値が優先されます。**
 
 ### 設定ソース
 
-- **Config**　外部の TOML／JSON ファイルを型付きモデルに対応付けます。
-- **Setting**　割り当て済みの ScriptableObject（SO）アセットを使います。
+- **Config**　外部の TOML／JSON ファイルがあれば、型付きモデルに読み込みます。
+- **Setting**　既存の ScriptableObject（SO）アセットへの参照を使います。
 - **IConfiguration**　.NET プロバイダー経由で、メモリ内のコレクション、既存の設定のサブツリー、XML／INI／JSON、環境変数、コマンドライン引数、User Secrets を組み合わせます。
 
 ```mermaid
@@ -42,11 +42,9 @@ flowchart TB
 
 ### 用途に応じた値の取得
 
-| 用途 | API | 取得できる値 |
-| --- | --- | --- |
-| 安定した値の参照 | `GetRoot()` | 全ソースを合成した読み取り専用のスナップショット。ソースがなければ空 |
-| モジュールの有効化・無効化 | `Find<GameConfig>()` | 同じ型のファイルだけを合成した結果。すべて欠けていれば `null` |
-| 実行中の調整 | `Find<GameSetting>()` | 元の SO インスタンス。未登録なら `null` |
+- **安定した値の参照**　`GetRoot()` は全ソースを合成した読み取り専用のスナップショットを返します。ソースがなければ空です。
+- **モジュールの有効化・無効化**　`Find<GameConfig>()` は同じ型で登録したファイルだけを合成します。ファイルが 1 つもなければ `null` を返します。
+- **実行中の調整**　`Find<GameSetting>()` は元の SO インスタンスを返します。未登録なら `null` を返します。
 
 ## 使い方
 
@@ -54,11 +52,11 @@ flowchart TB
 
 型名から末尾の `Config` または `Setting` を除いた名前がセクション名になります。`GameConfig` と `GameSetting` は `Game` セクションを共有し、`Game:Duration` のようなキーを使います。
 
-Config と Setting には、getter と setter がともに公開されたプロパティが 1 つ以上必要です。フィールドは無視されます。`Find<T>()` は型や命名が規則に合わない場合に `ArgumentException` をスローし、有効な型に対応するインスタンスがない場合は `null` を返します。
+Config と Setting には、getter と setter がともに公開されたプロパティが 1 つ以上必要です。フィールドは無視されます。該当するインスタンスがなければ `Find<T>()` は `null` を返します。
 
 ### 1. TOML を読み込む
 
-**設定モデル**には、引数なしの公開コンストラクターが必要です。
+**外部ファイル用の設定モデル**には、引数なしの公開コンストラクターが必要です。型名の末尾は `Config` にします。
 
 ```csharp
 public sealed class GameConfig
@@ -79,10 +77,10 @@ var config = loader.Find<GameConfig>(); // ファイルがなければ null。??
 var moduleEnabled = config != null;     // null ならモジュールの初期化をスキップ
 ```
 
-**Configs/Game.toml**　手作業で編集するなら、個人的には TOML がおすすめです。
+**Configs/Game.toml**　手作業で設定を調整するなら、個人的には断然 TOML がおすすめです。
 
 ```toml
-Duration = 120 # GameConfig からセクションが決まるため [Game] は不要
+Duration = 120 # GameConfig からセクション名が決まるので [Game] は不要
 # Duration = 60
 ```
 
@@ -97,7 +95,7 @@ flowchart TB
 
 > `Assets/` と同じ階層に `Configs/` を作成します。外部設定ファイルはビルド時にコピーされないため、個別に配布・更新できます。
 
-ファイル名を `_Game.toml` や `.Game.toml` に変更すれば、上書きを一時的に無効にしたり、現場スタッフ向けのテンプレートとして残したりできます。
+ファイル名を `_Game.toml` や `.Game.toml` に変更すれば、上書きを一時的に無効にしたり、現場の管理者向けにテンプレートを残したりできます。
 
 ### 2. メモリ内の設定だけを使う
 
@@ -142,11 +140,11 @@ public sealed class GameSetting : ScriptableObject
 }
 ```
 
-**Assets → Create → Config → GameSetting** でアセットを作成し、`m_Setting` に割り当てます。
+**Assets → Create → Config → GameSetting** でアセットを作成し、`m_Setting` フィールドに割り当てます。
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
-    .WithScriptableObjectSetting(m_Setting) // Inspector で割り当てた参照を使用
+    .WithScriptableObjectSetting(m_Setting) // 既存の SO へのシリアライズ済みの参照を登録
     .Build();
 
 var setting = loader.Find<GameSetting>();         // Inspector での変更はこの参照に即座に反映される
@@ -167,10 +165,10 @@ flowchart LR
 ```csharp
 var builder = new HyConfigLoaderBuilder()
     .WithScriptableObjectSetting(m_Setting,
-        overrideFromMergeValue: true) // 既定では書き戻す。false なら 60 のまま
+        overrideFromMergeValue: true) // 既定ではフラット化後に合成結果を書き戻す。実行中の調整を保つには false を指定
     .With<GameConfig>("Game.toml");
 
-var loader = builder.Build(); // 毎回ファイルとその時点の SO の値を読み直す
+var loader = builder.Build();
 
 var duration = loader.GetRoot()["Game:Duration"]; // "120"
 var setting = loader.Find<GameSetting>();         // 元の SO に 120 が書き戻される
@@ -255,80 +253,91 @@ flowchart TB
 | ファイル → プロバイダー → SO | 60 | 120 | 60 |
 | SO → プロバイダー（ファイルなし） | 90 | `null` | 90 |
 
-### 7. 複数会場への展開例 · 桃園会場を一時的に英語専用にする
+### 7. 桃園会場のタイムアタック · 得点 2 倍、操作の切り替え、現場でのデバッグ
 
-**全会場で同じビルドを使い、現場ではファイル名を変えるだけです。** 普段はテンプレートを `Configs/Venue/_Game.show.toml` として置いておきます。英語限定イベントの前に先頭の `_` を外し、終了後に戻します。**再ビルドは不要で、次のラウンドから反映されます。**
+**週末の得点 2 倍イベント中に、体の動きを検知するカメラが故障しました。** スタッフがボタン操作に切り替えても、プレイヤーは引き続き 2 倍の得点を獲得できます。エンジニアは起動時に引数を指定して、その回だけ入力状態を表示できます。再ビルドは不要です。
+
+例 5 の会場別設定を使います。この例では起動時に `Build()` を呼ぶため、ファイル名を変更したらアプリを再起動します。
+
+| タイミング | 現場での操作（ファイルは `Configs/Venue/` 内） | 起動後 |
+| --- | --- | --- |
+| 通常時 | `Camera.toml`（`DeviceIndex = 0`）を置く | 体感操作、75 秒、通常得点 |
+| イベント開始 | `_Game.event.toml` を `Game.event.toml` に変更 | 体感操作、45 秒、得点 2 倍 |
+| カメラ故障 | `Camera.toml` を `_Camera.toml` に変更 | ボタン操作、45 秒、得点 2 倍 |
+| ボタンの動作確認 | `Game.exe --Debug:ShowInput=true` | 今回の起動時だけ入力状態を表示 |
+| イベント終了 | イベント用ファイルを `_Game.event.toml` に戻す | ボタン操作、75 秒、通常得点 |
+
+**Game.event.toml**　`Duration` をコメントアウトすれば、桃園会場の 75 秒はそのままで、得点だけが 2 倍になります。
 
 ```toml
-Languages = ["en-US"] # 通常の言語リストを丸ごと置き換える
-Duration = 90         # コメントアウトすればイベント中も桃園会場の 75 秒を維持
+Duration = 45
+ScoreMultiplier = 2
 ```
 
-```mermaid
-flowchart TB
-    B["各ラウンドの開始時に設定を読み込む"] --> F{"Game.show.toml がある？"}
-    F -->|なし| A["通常 · 繁体字中国語、英語、日本語<br/>1 ラウンド 75 秒"]
-    F -->|あり| T["Game.show.toml"]:::opt
-    T -->|Duration = 90| E["英語のみ<br/>1 ラウンド 90 秒"]
-    T -->|Duration をコメントアウト| D["英語のみ<br/>1 ラウンド 75 秒"]
-    classDef opt stroke-dasharray:6 4
-```
-
-**登録側**　例 5 の共通ファイルと会場別ファイルに加え、任意のイベント用ファイルもあらかじめ登録します。
+**登録側**　例 1 の `GameConfig` を拡張し、`CameraConfig` を追加します。一度だけ入力状態を表示するには[コマンドライン拡張](#オプションの拡張機能)をインストールします。
 
 ```csharp
-var defaults = new Dictionary<string, string>
+public sealed class GameConfig
 {
-    ["Game:Languages:0"] = "zh-TW",
-    ["Game:Languages:1"] = "en-US",
-    ["UI:Captions:Color"] = "white"
-};
+    public int Duration { get; set; } = 100;
+    public int ScoreMultiplier { get; set; } = 1;
+}
 
+public sealed class CameraConfig { public int DeviceIndex { get; set; } }
+```
+
+```csharp
 var venues = new ConfigurationBuilder() // 既存の IConfiguration も利用可能
     .AddInMemoryCollection(new Dictionary<string, string>
     {
-        ["Venues:Taoyuan:Game:Languages:2"] = "ja-JP", // 桃園会場では日本語も追加
-        ["Venues:Taoyuan:UI:Captions:Size"] = "36",
-        ["Venues:Kaohsiung:UI:Captions:Size"] = "40"
-    })
-    .Build();
+        ["Venues:Taoyuan:Camera:DeviceIndex"] = "1",
+        ["Venues:Taoyuan:Debug:ShowInput"] = "false"
+    }).Build();
 
-var builder = new HyConfigLoaderBuilder()
-    .WithConfigurationBuilder(b => b
-        .AddInMemoryCollection(defaults)
-        .AddConfiguration(venues.GetSection("Venues:Taoyuan"))) // 桃園のサブツリーのみ使用
-    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false)
-    .With<GameConfig>("Game.toml")          // 共通設定は 120 秒
+var debugArgs = System.Array.FindAll(System.Environment.GetCommandLineArgs(),
+    arg => arg.StartsWith("--Debug:ShowInput=", System.StringComparison.Ordinal));
+
+var loader = new HyConfigLoaderBuilder()
+    .WithConfigurationBuilder(b => b.AddConfiguration(venues.GetSection("Venues:Taoyuan")))
+    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false) // SO の元の値を保持
+    .With<GameConfig>("Game.toml")       // 共通設定は 120 秒
     .WithBasePath("Venue")
-    .With<GameConfig>("Game.local.json")    // 桃園会場は 75 秒
-    .With<GameConfig>("Game.show.toml");    // イベント用ファイルは省略可
+    .With<GameConfig>("Game.local.json") // 桃園会場は 75 秒
+    .With<GameConfig>("Game.event.toml") // イベント中は 45 秒、得点 2 倍
+    .With<CameraConfig>("Camera.toml")   // ファイルがなければボタン操作に切り替える
+    .WithConfigurationBuilder(b => b.AddCommandLine(debugArgs))
+    .Build();
 ```
 
-**利用側**　各ラウンドの開始時に `builder.Build()` を呼んで設定を読み直します。ファイルの変更は自動監視されません。
+**利用側**　入力処理、診断表示、得点計算はアプリ側で実装します。
 
 ```csharp
-var loader = builder.Build(); // このラウンド中は同じスナップショットを使用
 var root = loader.GetRoot();
-var seconds = loader.Find<GameConfig>()?.Duration;         // イベント中は 90、終了後は 75
-var language = root["Game:Languages:0"];                   // イベント中は en-US
-var showLanguagePicker = root["Game:Languages:1"] != null; // 言語が 1 つだけなら選択メニューを隠す
-var captionSize = root["UI:Captions:Size"];                // 字幕サイズは桃園会場の 36 を維持
+if (loader.Find<CameraConfig>() is { } camera) InitializeCamera(camera);
+else InitializeButtons();
+
+if (root["Debug:ShowInput"] == "true") ShowInputOverlay();
+var seconds = int.Parse(root["Game:Duration"] ?? "60");
+var multiplier = int.Parse(root["Game:ScoreMultiplier"] ?? "1");
+StartChallenge(seconds, multiplier);
 ```
+
+**イベント中にボタン操作に切り替え、入力状態を表示した場合**
 
 ```mermaid
 flowchart TB
-    A["共通設定<br/>繁体字中国語、英語 · 白い字幕"]:::opt --> P["桃園会場<br/>繁体字中国語、英語、日本語 · 白い字幕、サイズ 36"]
-    V["Venues:Taoyuan<br/>日本語を追加 · 文字サイズ 36"]:::opt --> P
-    S["GameSetting · 60"]:::opt --> M["登録順に合成"]
-    P --> M
-    F["Game.toml · 120"]:::opt --> L["Game.local.json · 75"]:::opt
-    L --> T["Game.show.toml<br/>英語のみ · 90"]:::opt
-    T -->|言語リストを置換| M
-    T -->|同じ型のファイル| C["GameConfig · 90"]:::opt
-    S -.->|書き戻しなし| SO["元の SO · 60"]:::opt
-    M --> R["Root · 1 ラウンド 90 秒<br/>言語選択なし · 白い字幕、サイズ 36"]
+    L["Game.local.json · 75 秒"]:::opt --> E["Game.event.toml<br/>45 秒 · 得点 2 倍"]:::opt
+    V["桃園会場のサブツリー<br/>カメラ番号 1 · 診断オフ"]:::opt --> R["GetRoot()<br/>45 秒 · 得点 2 倍<br/>カメラ番号 1 · 診断オン"]
+    E --> R
+    D["--Debug:ShowInput=true"]:::opt --> R
+    C["Camera.toml なし"]:::opt --> N["Find#lt;CameraConfig#gt;() = null"]
+    N --> B["ボタン操作に切り替え"]
+    R --> G["45 秒 · 得点 2 倍"]
+    R --> O["入力状態を表示"]
     classDef opt stroke-dasharray:6 4
 ```
+
+`Camera.toml` がなくても、Root には会場の既定のカメラ番号 `1` が残ります。体感操作を有効にするかどうかは `Find<CameraConfig>()` で判定します。`DeviceIndex` だけをコメントアウトしても、インスタンスは作成されます。**カメラの修理後は、ファイル名を `Camera.toml` に戻してアプリを再起動します。**
 
 ## 主な機能
 
@@ -358,17 +367,9 @@ flowchart TB
 
 既存の TOML テーブルを維持するには、上書きする側の見出しも含めてコメントアウトします。空の `[Spawn]` テーブルを残すと、そのサブツリーがクリアされます。
 
-## パス
+## UniversalCustomConfigRoot
 
-| `PathType` | 基準パス |
-| --- | --- |
-| `UniversalCustomConfigRoot` | **推奨・既定値**。プラットフォームに応じて `Configs/` を選択 |
-| `Absolute` | 指定した絶対パスをそのまま使用 |
-| `StreamingAssets` | `Application.streamingAssetsPath`。ファイルを直接読み込める環境で使用 |
-| `PersistentData` | `Application.persistentDataPath` |
-| `DataPath` | `Application.dataPath`。Android、iOS、WebGL は非対応 |
-
-### 既定のルートディレクトリ
+`With<T>(path)` は既定で各プラットフォームの `Configs/` を基準に相対パスを解決します。
 
 | プラットフォーム | 既定のディレクトリ |
 | --- | --- |
@@ -377,9 +378,7 @@ flowchart TB
 | macOS | `.app` と同じ階層の `Configs/` |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
 
-`With<T>(path)` は常に相対パスを受け取ります。`PathType.Absolute` には完全修飾パスを、それ以外には相対パスを指定します。ファイルと基準ディレクトリのパスには空文字列や空白だけの文字列は使えません。
-
-`WithBasePath(PathType.StreamingAssets, "Venue")` で基準ディレクトリを `StreamingAssets/Venue/` に設定します。`With<T>(kind, path)` または `WithUniversalCustomConfigRoot<T>(path)` を使えば、ファイル単位でこの設定を無視できます。
+`WithBasePath("Venue")` 以降の相対パスは `Configs/Venue/` が基準になります。個別に `Configs/` から直接読み込むには `WithUniversalCustomConfigRoot<T>(path)` を使います。
 
 ## インストール
 
@@ -397,7 +396,7 @@ flowchart TB
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. **NuGetForUnity** で `Microsoft.Extensions.Configuration` と `Tomlyn` をインストールします。[環境変数とコマンドライン](#環境変数とコマンドライン)、[Binder 拡張](#binder-拡張) は必要に応じて追加します。
+2. **NuGetForUnity** で `Microsoft.Extensions.Configuration` と `Tomlyn` をインストールします。追加パッケージは[オプションの拡張機能](#オプションの拡張機能)をご覧ください。
 
 3. Unity Package Manager で次の Git URL から **HyPack.ConfigLoader** をインストールします。`Newtonsoft.Json` は UPM が自動でインストールします。
 
@@ -407,62 +406,41 @@ flowchart TB
 
 利用側に `.asmdef` がある場合は、`HyPack.ConfigLoader` への参照を追加します。
 
-## 環境変数とコマンドライン
+## オプションの拡張機能
 
-**起動時の上書き（任意）**　使いたいプロバイダーを NuGetForUnity でインストールします。どちらも Binder は不要です。
+- **Binder（推奨）**　`Microsoft.Extensions.Configuration.Binder` を使うと、Root から型を指定して値を取得したり、オブジェクトを作成したり、`Bind()` で既存のインスタンスに値を設定したりできます。
+- **コマンドライン**　`Microsoft.Extensions.Configuration.CommandLine` を使えば、`Game.exe --Game:Duration=45` のように今回の起動だけ設定を上書きできます。
 
-| 用途 | パッケージ | 起動例 |
-| --- | --- | --- |
-| 端末ごとの既定値 | `Microsoft.Extensions.Configuration.EnvironmentVariables` | `HYPACK_Game__Duration=90` |
-| 今回の起動だけ上書き | `Microsoft.Extensions.Configuration.CommandLine` | `Game.exe --Game:Duration=45` |
+`GetRoot()`、`Find<T>()`、SO への書き戻しには Binder は不要です。
 
-例 1 の `Game.toml` を使います。スクリプトの先頭に `using System;` と `using Microsoft.Extensions.Configuration;` を追加します。
+**併用例**　例 1 の `Game.toml` を使い、スクリプトの先頭に `using System;` と `using Microsoft.Extensions.Configuration;` を追加します。
 
 ```csharp
 var gameArgs = Array.FindAll(Environment.GetCommandLineArgs(),
     arg => arg.StartsWith("--Game:", StringComparison.Ordinal)
-        && arg.Contains("=")); // --Game:キー=値 だけを抽出し、Unity の起動引数は除外
+        && arg.Contains("=")); // Unity の起動引数を除外
 
 var loader = new HyConfigLoaderBuilder()
-    .With<GameConfig>("Game.toml") // 共通設定は 120
+    .With<GameConfig>("Game.toml") // 120
     .WithConfigurationBuilder(b => b
-        .AddEnvironmentVariables("HYPACK_") // プレフィックスを外し、__ を : に変換
-        .AddCommandLine(gameArgs))           // 後から登録したコマンドライン引数が同じキーを上書き
+        .AddEnvironmentVariables("HYPACK_") // HYPACK_Game__Duration=90
+        .AddCommandLine(gameArgs))          // 45
     .Build();
 
-var duration = loader.GetRoot()["Game:Duration"];      // "45"。コマンドライン指定がなければ "90"
-var fileDuration = loader.Find<GameConfig>()?.Duration; // ファイルの値は 120 のまま
-```
-
-片方だけ使う場合は、もう一方の登録と関連コードを省略します。
-
-## Binder 拡張
-
-**推奨オプション**　NuGetForUnity で `Microsoft.Extensions.Configuration.Binder` をインストールすると、Root から型を指定して値を取得したり、オブジェクトを作成したり、`Bind()` で既存のインスタンスに値を設定したりできます。`GetRoot()`、`Find<T>()`、SO への書き戻しには Binder は不要です。
-
-例 6 の `loader` で、ファイルの値とプロバイダーによる上書き後の値を比較します。
-
-```csharp
 var root = loader.GetRoot();
-var fileConfig = loader.Find<GameConfig>();                   // ファイルの値は 120
-var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // 全ソースの合成結果は 90
-var mergedDuration = root.GetValue<int>("Game:Duration");     // 整数の 90 を直接取得
+var duration = root.GetValue<int>("Game:Duration");           // 45。コマンドライン指定がなければ 90
+var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // 合成結果は 45
+var fileConfig = loader.Find<GameConfig>();                   // ファイルの値は 120。ファイルがなければ null
 ```
 
-ファイルがなくても SO やプロバイダーから値を取得できます。**モジュールを有効にするかどうかは `Find<GameConfig>()` で判定してください。**
+<details>
+<summary>トラブルシューティング · 古い Unity Editor で Binder の導入後にコンパイルが失敗する場合</summary>
 
-### トラブルシューティング
+Binder のソースジェネレーターが原因で、その機能を使わない場合は、`RoslynAnalyzer` ラベルの付いた Binder の DLL を選択します。**Inspector → Asset Labels** で `NuGetForUnity` はチェックしたまま `RoslynAnalyzer` のチェックを外し、再コンパイルします。
 
-**古い Unity Editor で Binder のインストール後にコンパイルが失敗する場合**
+![Binder DLL の Asset Labels](Documentation~/images/binder-roslyn-analyzer.png)
 
-Binder のソースジェネレーターが原因で、その機能を使わない場合は無効にできます。
-
-1. **Project** で `Microsoft.Extensions.Configuration.Binder` を検索し、`RoslynAnalyzer` ラベルの付いた DLL を選択します。
-2. **Inspector → Asset Labels** で `RoslynAnalyzer` のチェックを外し、`NuGetForUnity` はチェックしたままにします。
-3. 再コンパイル後に **Console** を確認します。
-4. チームで共有する場合は `.meta` の変更もコミットします。
-
-![Unity Inspector の Asset Labels で RoslynAnalyzer がまだ選択されている状態](Documentation~/images/binder-roslyn-analyzer.png)
+</details>
 
 ## MIT ライセンス
 

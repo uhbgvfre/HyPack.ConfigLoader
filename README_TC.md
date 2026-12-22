@@ -4,18 +4,18 @@
 
 [![UPM](https://img.shields.io/github/package-json/v/uhbgvfre/HyPack.ConfigLoader?label=UPM&logo=unity&color=007ec6)](#安裝) [![MIT](https://img.shields.io/github/license/uhbgvfre/HyPack.ConfigLoader?color=2ea44f)](LICENSE.md) [![English](https://img.shields.io/badge/docs-English-007f83)](README.md) [![日本語](https://img.shields.io/badge/docs-%E6%97%A5%E6%9C%AC%E8%AA%9E-8661c5)](README_JA.md)
 
-[使用方式](#使用方式) · [套件特性](#套件特性) · [覆寫規則](#覆寫規則) · [路徑](#路徑) · [安裝](#安裝) · [環境變數與命令列](#環境變數與命令列) · [Binder 擴充](#binder-擴充) · [MIT 授權](#mit-授權)
+[使用方式](#使用方式) · [特性](#特性) · [覆寫規則](#覆寫規則) · [UniversalCustomConfigRoot](#universalcustomconfigroot) · [安裝](#安裝) · [選配擴充](#選配擴充) · [MIT 授權](#mit-授權)
 
-ConfigLoader 讓**同一份建置適配多種使用情境**。提供應用程式藉由超高的彈性設計潛在的配置，以多層次回滾機制達成大幅調配運行時行為的能力。
+ConfigLoader 讓**同一個建置適配多種使用情境**。提供應用程式藉由超高的彈性設計潛在的配置，以多層次回滾機制達成大幅調配運行時行為的能力。
 
-Editor 與建置後的應用程式共用同一套配置載入流程。ConfigLoader 採用 **Builder Pattern**，汲取 `Microsoft.Extensions.Configuration` 的形式實現多來源覆寫機制。
+Editor 與建置後的應用程式共用同一套配置載入流程。算是 `Microsoft.Extensions.Configuration` 的能力擴展。
 
 在組合根搭配 ScriptableObject、TOML／JSON 與 .NET Provider，逐檔指定根目錄。**後登記的鍵值將覆寫先前的註冊**。
 
 ### 製作端 · 合成來源
 
-- **Config**　外部 TOML／JSON 檔案，對應強型別模型。
-- **Setting**　已指派的 ScriptableObject（SO）資產。
+- **Config**　外部可能存在的 TOML／JSON 檔案，對應強型別模型。
+- **Setting**　已知的既存 ScriptableObject（SO）資產。
 - **IConfiguration**　透過 .NET Provider 疊加記憶體集合、既有配置子樹、XML／INI／JSON、環境變數、命令列參數或 User Secrets。
 
 ```mermaid
@@ -42,11 +42,9 @@ flowchart TB
 
 ### 使用端 · 按需取值
 
-| 需求 | API | 資料範圍 |
-| --- | --- | --- |
-| 穩定讀值 | `GetRoot()` | 全來源合成後的權威唯讀快照，無來源時為空 |
-| 模組啟閉 | `Find<GameConfig>()` | 僅合成同型別的檔案，全部缺檔時回傳 `null` |
-| 即時調參 | `Find<GameSetting>()` | 原始 SO，未登記時回傳 `null` |
+- **穩定讀值**　`GetRoot()` 取得全來源合成後的權威唯讀快照，無來源時為空。
+- **模組啟閉**　`Find<GameConfig>()` 僅合成同型別的外部檔案，全部缺檔時回傳 `null`。
+- **即時調參**　`Find<GameSetting>()` 取得原始 SO 實例，未登記時回傳 `null`。
 
 ## 使用方式
 
@@ -54,11 +52,11 @@ flowchart TB
 
 型別名稱移除 `Config` 或 `Setting` 後綴即為區段鍵名。`GameConfig` 與 `GameSetting` 共用 `Game`，鍵名如 `Game:Duration`。
 
-Config 與 Setting 至少須有一個公開可讀寫屬性，欄位不參與映射。`Find<T>()` 查詢不符命名或型別規則時拋出 `ArgumentException`，合法型別無實例時回傳 `null`。
+Config 與 Setting 至少須有一個公開可讀寫屬性，欄位不參與映射。`Find<T>()` 查詢無實例時回傳 `null`。
 
 ### 1. 讀取 TOML
 
-**配置模型**　須有公開無參數建構子。
+**外部檔案型配置模型**　須有公開無參數建構子並以 Config 結尾。
 
 ```csharp
 public sealed class GameConfig
@@ -76,13 +74,13 @@ var loader = new HyConfigLoaderBuilder()
     .Build();
 
 var config = loader.Find<GameConfig>(); // 缺檔時為 null (可銜接 ?? new() 填充預設模型)
-var moduleEnabled = config != null;     // 可以空檢查略過特定模組初始化
+var moduleEnabled = config != null;     // 可用空檢查略過特定模組初始化
 ```
 
-**Configs/Game.toml**　私心推薦人工維護首選 TOML～
+**Configs/Game.toml**　私心推薦人工維護至尊首選格式： TOML～
 
 ```toml
-Duration = 120 # 區段由 GameConfig.cs 決定，省略 [Game]
+Duration = 120 # 區段由 GameConfig.cs 隱式確立，省略手寫 [Game] 
 # Duration = 60
 ```
 
@@ -97,7 +95,7 @@ flowchart TB
 
 > 在 `Assets/` 旁建立 `Configs/`。外部設定檔不隨建置複製，可獨立部署演進。
 
-蓄意更名為 `_Game.toml` 或 `.Game.toml`，可臨時停用覆寫，或對現場營運者表明配置樣板。
+蓄意更名為 `_Game.toml` 或 `.Game.toml`，可臨時停用覆寫，或對現場管理者表明配置樣板。
 
 ### 2. 只用記憶體設定
 
@@ -142,11 +140,11 @@ public sealed class GameSetting : ScriptableObject
 }
 ```
 
-從 **Assets → Create → Config → GameSetting** 建立資產並指派給 `m_Setting`。
+從 **Assets → Create → Config → GameSetting** 建立資產並賦值到 `m_Setting` 成員。
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
-    .WithScriptableObjectSetting(m_Setting) // 讀取 Inspector 的序列化參考
+    .WithScriptableObjectSetting(m_Setting) // 加入既存的 SO 序列化參考
     .Build();
 
 var setting = loader.Find<GameSetting>();         // Inspector 調參後 GameSetting 實例內的值將即時變化影響引用端
@@ -167,10 +165,10 @@ flowchart LR
 ```csharp
 var builder = new HyConfigLoaderBuilder()
     .WithScriptableObjectSetting(m_Setting,
-        overrideFromMergeValue: true) // 預設回填，改為 false 可保留 60
+        overrideFromMergeValue: true) // 預設自動從扁平化後的配置樹回填，改為 false 可保留運行時調整過後的數值狀態 
     .With<GameConfig>("Game.toml");
 
-var loader = builder.Build(); // 每次重讀檔案與 SO 當下值
+var loader = builder.Build();
 
 var duration = loader.GetRoot()["Game:Duration"]; // "120"
 var setting = loader.Find<GameSetting>();         // 原始 SO 已回填為 120
@@ -255,82 +253,93 @@ flowchart TB
 | 檔案 → Provider → SO | 60 | 120 | 60 |
 | SO → Provider（缺檔） | 90 | `null` | 90 |
 
-### 7. 多場地部署 · 桃園場臨時切換英文專場
+### 7. 桃園場限時挑戰 · 雙倍積分、故障降級與現場除錯
 
-**同一份建置，現場營運者只需改檔名。** 平日將配置樣板留作 `Configs/Venue/_Game.show.toml`。英文專場開始前移除檔名前的 `_`，散場後再加回去。**下一局生效，無須重新建置。**
+**週末雙倍積分賽進行到一半，體感攝影機故障。** 現場人員改用按鍵，玩家照樣拿雙倍積分。工程師可單次開啟輸入診斷，全程無須重新建置。
+
+沿用第 5 節的場地配置。本例在啟動時呼叫 `Build()`，更名後重啟生效。
+
+| 時機 | 現場操作（檔案位於 `Configs/Venue/`） | 啟動後 |
+| --- | --- | --- |
+| 平日 | 保留 `Camera.toml`（`DeviceIndex = 0`） | 體感操作，75 秒、單倍積分 |
+| 活動開始 | 將 `_Game.event.toml` 改為 `Game.event.toml` | 體感操作，45 秒、雙倍積分 |
+| 攝影機故障 | 將 `Camera.toml` 改為 `_Camera.toml` | 按鍵操作，45 秒、雙倍積分 |
+| 檢查按鍵 | `Game.exe --Debug:ShowInput=true` | 僅本次顯示輸入狀態 |
+| 活動結束 | 將活動檔改回 `_Game.event.toml` | 按鍵操作，75 秒、單倍積分 |
+
+**Game.event.toml**　註解 `Duration` 即可沿用桃園場的 75 秒，只加倍積分。
 
 ```toml
-Languages = ["en-US"] # 整份取代平日語系清單
-Duration = 90         # 註解這行，英文專場也能沿用桃園場的 75 秒
+Duration = 45
+ScoreMultiplier = 2
 ```
 
-```mermaid
-flowchart TB
-    B["每局開始時讀取配置"] --> F{"Game.show.toml 存在？"}
-    F -->|否| A["平日 · 繁中、英文、日文<br/>每局 75 秒"]
-    F -->|是| T["Game.show.toml"]:::opt
-    T -->|Duration = 90| E["英文專場<br/>每局 90 秒"]
-    T -->|註解 Duration| D["英文專場<br/>每局 75 秒"]
-    classDef opt stroke-dasharray:6 4
-```
-
-**製作端**　沿用第 5 節的共用配置與場地檔，預先登記可選的專場檔。
+**製作端**　擴充第 1 節的 `GameConfig`，另加 `CameraConfig`。單次除錯需安裝[命令列擴充](#選配擴充)。
 
 ```csharp
-var defaults = new Dictionary<string, string>
+public sealed class GameConfig
 {
-    ["Game:Languages:0"] = "zh-TW",
-    ["Game:Languages:1"] = "en-US",
-    ["UI:Captions:Color"] = "white"
-};
+    public int Duration { get; set; } = 100;
+    public int ScoreMultiplier { get; set; } = 1;
+}
 
+public sealed class CameraConfig { public int DeviceIndex { get; set; } }
+```
+
+```csharp
 var venues = new ConfigurationBuilder() // 也可沿用既有的 IConfiguration
     .AddInMemoryCollection(new Dictionary<string, string>
     {
-        ["Venues:Taoyuan:Game:Languages:2"] = "ja-JP", // 桃園場加開日文
-        ["Venues:Taoyuan:UI:Captions:Size"] = "36",
-        ["Venues:Kaohsiung:UI:Captions:Size"] = "40"
-    })
-    .Build();
+        ["Venues:Taoyuan:Camera:DeviceIndex"] = "1",
+        ["Venues:Taoyuan:Debug:ShowInput"] = "false"
+    }).Build();
 
-var builder = new HyConfigLoaderBuilder()
-    .WithConfigurationBuilder(b => b
-        .AddInMemoryCollection(defaults)
-        .AddConfiguration(venues.GetSection("Venues:Taoyuan"))) // 只取桃園子樹
-    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false)
-    .With<GameConfig>("Game.toml")          // 共用 120 秒
+var debugArgs = System.Array.FindAll(System.Environment.GetCommandLineArgs(),
+    arg => arg.StartsWith("--Debug:ShowInput=", System.StringComparison.Ordinal));
+
+var loader = new HyConfigLoaderBuilder()
+    .WithConfigurationBuilder(b => b.AddConfiguration(venues.GetSection("Venues:Taoyuan")))
+    .WithScriptableObjectSetting(m_Setting, overrideFromMergeValue: false) // 保留 SO 原值
+    .With<GameConfig>("Game.toml")       // 共用 120 秒
     .WithBasePath("Venue")
-    .With<GameConfig>("Game.local.json")    // 桃園場 75 秒
-    .With<GameConfig>("Game.show.toml");    // 專場檔可從缺
+    .With<GameConfig>("Game.local.json") // 桃園場 75 秒
+    .With<GameConfig>("Game.event.toml") // 活動 45 秒、雙倍積分
+    .With<CameraConfig>("Camera.toml")   // 缺檔改用按鍵
+    .WithConfigurationBuilder(b => b.AddCommandLine(debugArgs))
+    .Build();
 ```
 
-**使用端**　每局開始時呼叫 `builder.Build()` 重讀配置。套件不會自動監聽檔案變更。
+**使用端**　由應用程式實作輸入、診斷與計分。
 
 ```csharp
-var loader = builder.Build(); // 本局沿用這份快照
 var root = loader.GetRoot();
-var seconds = loader.Find<GameConfig>()?.Duration;         // 專場 90 → 散場後 75
-var language = root["Game:Languages:0"];                   // 專場 en-US
-var showLanguagePicker = root["Game:Languages:1"] != null; // 僅一種語系時隱藏選單
-var captionSize = root["UI:Captions:Size"];                // 字幕沿用桃園場的 36
+if (loader.Find<CameraConfig>() is { } camera) InitializeCamera(camera);
+else InitializeButtons();
+
+if (root["Debug:ShowInput"] == "true") ShowInputOverlay();
+var seconds = int.Parse(root["Game:Duration"] ?? "60");
+var multiplier = int.Parse(root["Game:ScoreMultiplier"] ?? "1");
+StartChallenge(seconds, multiplier);
 ```
+
+**活動期間改用按鍵，並開啟診斷**
 
 ```mermaid
 flowchart TB
-    A["共用配置<br/>繁中、英文 · 白色字幕"]:::opt --> P["桃園場<br/>繁中、英文、日文 · 白色字幕 36"]
-    V["Venues:Taoyuan<br/>加開日文 · 字級 36"]:::opt --> P
-    S["GameSetting · 60"]:::opt --> M["依登記順序合成"]
-    P --> M
-    F["Game.toml · 120"]:::opt --> L["Game.local.json · 75"]:::opt
-    L --> T["Game.show.toml<br/>僅英文 · 90"]:::opt
-    T -->|取代語系清單| M
-    T -->|同型別檔案| C["GameConfig · 90"]:::opt
-    S -.->|關閉回填| SO["原始 SO · 60"]:::opt
-    M --> R["Root · 每局 90 秒<br/>隱藏語系選單 · 白色字幕 36"]
+    L["Game.local.json · 75 秒"]:::opt --> E["Game.event.toml<br/>45 秒、雙倍積分"]:::opt
+    V["桃園場子樹<br/>攝影機編號 1 · 診斷關閉"]:::opt --> R["GetRoot()<br/>45 秒 · 2 倍 · 編號 1 · 診斷開啟"]
+    E --> R
+    D["--Debug:ShowInput=true"]:::opt --> R
+    C["Camera.toml 缺席"]:::opt --> N["Find#lt;CameraConfig#gt;() = null"]
+    N --> B["改用按鍵"]
+    R --> G["45 秒、雙倍積分"]
+    R --> O["顯示輸入狀態"]
     classDef opt stroke-dasharray:6 4
 ```
 
-## 套件特性
+缺檔時 Root 仍有場地預設編號 `1`，因此用 `Find<CameraConfig>()` 判斷是否啟用體感。只註解 `DeviceIndex` 仍會建立實例。**攝影機修復後，改回 `Camera.toml` 並重啟即可。**
+
+## 特性
 
 ### 三類來源與覆寫粒度
 
@@ -358,17 +367,9 @@ flowchart TB
 
 要沿用既有 TOML 表格，請連表頭一起註解。空的 `[Spawn]` 會清空該子樹。
 
-## 路徑
+## UniversalCustomConfigRoot
 
-| `PathType` | 路徑基準 |
-| --- | --- |
-| `UniversalCustomConfigRoot` | **預設首選**，依平台選取 `Configs/` |
-| `Absolute` | 直接使用絕對路徑 |
-| `StreamingAssets` | `Application.streamingAssetsPath`，須能直接讀檔 |
-| `PersistentData` | `Application.persistentDataPath` |
-| `DataPath` | `Application.dataPath`，不支援 Android、iOS、WebGL |
-
-### 預設根目錄
+`With<T>(path)` 預設以各平台的 `Configs/` 為基準。
 
 | 平台 | 預設目錄 |
 | --- | --- |
@@ -377,9 +378,7 @@ flowchart TB
 | macOS | `.app` 同層的 `Configs/` |
 | Android / iOS | `Application.persistentDataPath/Configs/` |
 
-`With<T>(path)` 一律使用相對路徑。指定 `PathType.Absolute` 時須傳完整絕對路徑，其餘策略只接受相對路徑。檔案與基準路徑皆不可為空或全空白。
-
-`WithBasePath(PathType.StreamingAssets, "Venue")` 以 `StreamingAssets/Venue/` 為基準。用 `With<T>(kind, path)` 或 `WithUniversalCustomConfigRoot<T>(path)` 可逐檔略過此設定。
+`WithBasePath("Venue")` 將後續相對路徑的基準改為 `Configs/Venue/`。用 `WithUniversalCustomConfigRoot<T>(path)` 可逐檔回到 `Configs/`。
 
 ## 安裝
 
@@ -397,7 +396,7 @@ flowchart TB
    https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity
    ```
 
-2. 用 **NuGetForUnity** 安裝 `Microsoft.Extensions.Configuration`、`Tomlyn`。選配 [環境變數與命令列](#環境變數與命令列)、[Binder](#binder-擴充)。
+2. 用 **NuGetForUnity** 安裝 `Microsoft.Extensions.Configuration`、`Tomlyn`。其他套件見[選配擴充](#選配擴充)。
 
 3. 同樣用 Git URL 安裝 **HyPack.ConfigLoader**。UPM 自動安裝 `Newtonsoft.Json`。
 
@@ -407,62 +406,41 @@ flowchart TB
 
 使用端若有 `.asmdef`，加入 `HyPack.ConfigLoader` 參考。
 
-## 環境變數與命令列
+## 選配擴充
 
-**啟動時覆寫配置（選配）**　透過 NuGetForUnity 按需安裝，兩者皆無需 Binder。
+- **Binder（推薦）**　`Microsoft.Extensions.Configuration.Binder` 可從 Root 讀取強型別值、建立物件或用 `Bind()` 填入既有實例。
+- **命令列**　`Microsoft.Extensions.Configuration.CommandLine` 只覆寫本次啟動的配置，例如 `Game.exe --Game:Duration=45`。
 
-| 使用情境 | 套件 | 啟動範例 |
-| --- | --- | --- |
-| 設備常用配置 | `Microsoft.Extensions.Configuration.EnvironmentVariables` | `HYPACK_Game__Duration=90` |
-| 單次啟動覆寫 | `Microsoft.Extensions.Configuration.CommandLine` | `Game.exe --Game:Duration=45` |
+`GetRoot()`、`Find<T>()` 與 SO 回填均無需 Binder。
 
-沿用第 1 節的 `Game.toml`。檔首加入 `using System;` 與 `using Microsoft.Extensions.Configuration;`。
+**整合範例**　沿用第 1 節的 `Game.toml`，加入 `using System;` 與 `using Microsoft.Extensions.Configuration;`。
 
 ```csharp
 var gameArgs = Array.FindAll(Environment.GetCommandLineArgs(),
     arg => arg.StartsWith("--Game:", StringComparison.Ordinal)
-        && arg.Contains("=")); // 只取 --Game:鍵=值，略過 Unity 啟動參數
+        && arg.Contains("=")); // 略過 Unity 啟動參數
 
 var loader = new HyConfigLoaderBuilder()
-    .With<GameConfig>("Game.toml") // 共用配置 120
+    .With<GameConfig>("Game.toml") // 120
     .WithConfigurationBuilder(b => b
-        .AddEnvironmentVariables("HYPACK_") // 去掉前綴，雙底線 __ 轉為 :
-        .AddCommandLine(gameArgs))           // 同鍵由後登記的命令列覆寫
+        .AddEnvironmentVariables("HYPACK_") // 90
+        .AddCommandLine(gameArgs))          // 45
     .Build();
 
-var duration = loader.GetRoot()["Game:Duration"];      // "45"，省略命令列則為 "90"
-var fileDuration = loader.Find<GameConfig>()?.Duration; // 120，保留檔案值
-```
-
-只使用其中一項時，省略另一個 Provider 的登記與對應程式碼。
-
-## Binder 擴充
-
-**推薦選配**　用 NuGetForUnity 安裝 `Microsoft.Extensions.Configuration.Binder`，即可從 Root 讀取強型別值、建立物件或用 `Bind()` 填入既有實例。`GetRoot()`、`Find<T>()` 與 SO 回填均無需 Binder。
-
-沿用第 6 節的 `loader`，對照檔案值與 Provider 覆寫後的值。
-
-```csharp
 var root = loader.GetRoot();
-var fileConfig = loader.Find<GameConfig>();                   // 檔案值 120
-var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // 全來源值 90
-var mergedDuration = root.GetValue<int>("Game:Duration");     // 直接取得整數 90
+var duration = root.GetValue<int>("Game:Duration");           // 45，省略命令列則為 90
+var mergedConfig = root.GetSection("Game").Get<GameConfig>(); // 合成值 45
+var fileConfig = loader.Find<GameConfig>();                   // 檔案值 120，缺檔為 null
 ```
 
-缺檔時 SO 或 Provider 仍可提供值，**模組啟閉請用 `Find<GameConfig>()` 判斷**。
+<details>
+<summary>Troubleshoot： 舊版 Unity Editor 安裝 Binder 後編譯失敗</summary>
 
-### Troubleshoot
+若錯誤來自 Binder 的原始碼產生器且無需此功能，選取標有 `RoslynAnalyzer` 的 Binder DLL。在 **Inspector → Asset Labels** 取消勾選 `RoslynAnalyzer`，保留 `NuGetForUnity`，再重新編譯。
 
-**舊版 Unity Editor 安裝 Binder 後編譯失敗**
+![Binder 的 Asset Labels](Documentation~/images/binder-roslyn-analyzer.png)
 
-若錯誤來自 Binder 的原始碼產生器（Source Generator），且無需此功能，可停用。
-
-1. 在 **Project** 搜尋 `Microsoft.Extensions.Configuration.Binder`，選取帶有 `RoslynAnalyzer` 標籤的 DLL。
-2. 在 **Inspector → Asset Labels** 取消勾選 `RoslynAnalyzer`，保留 `NuGetForUnity`。
-3. 重新編譯後檢查 **Console**。
-4. （選用）將 `.meta` 變更納入版本控制，供團隊共用。
-
-![Unity Inspector 的 Asset Labels 選單中，RoslynAnalyzer 仍為勾選狀態](Documentation~/images/binder-roslyn-analyzer.png)
+</details>
 
 ## MIT 授權
 
