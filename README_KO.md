@@ -77,7 +77,7 @@ var config = loader.Find<GameConfig>(); // 파일이 없으면 null. 기본 모�
 var moduleEnabled = config != null;     // null이면 해당 모듈의 초기화를 건너뜁니다.
 ```
 
-**Configs/Game.toml** — 사람이 직접 편집하는 설정에는 TOML을 가장 추천합니다.
+**Configs/Game.toml** — 설정을 직접 편집한다면 TOML을 추천합니다. 쓰는 맛이 정말 최고예요!
 
 ```toml
 Duration = 120 # GameConfig에서 섹션 이름을 정하므로 [Game]은 생략합니다.
@@ -141,6 +141,8 @@ public sealed class GameSetting : ScriptableObject
 ```
 
 **Assets → Create → Config → GameSetting** 에서 에셋을 만들고 `m_Setting`에 할당합니다.
+
+플레이 모드를 종료한 뒤에도 조정한 값을 유지하려면 SO 에셋을 저장하세요. 다음 `Build()`에서 이 값을 덮어쓰지 않도록 [`overrideFromMergeValue: false`를 명시하세요](#4-파일로-so-값을-덮어쓰고-원본-반영-여부-정하기).
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
@@ -384,13 +386,11 @@ flowchart TB
 
 ### 필수 패키지
 
-- `Microsoft.Extensions.Configuration` · 공급자와 스냅샷
-- `Tomlyn` · TOML 파싱
-- `Newtonsoft.Json` · JSON 파싱, 설정 병합, 원본 SO에 값 반영
+- `Microsoft.Extensions.Configuration`
+- `Tomlyn`
+- `Newtonsoft.Json`
 
-두 가지 방법 중 하나를 선택하세요. 두 방법 모두 UPM이 Git에서 [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0)을, Unity 공식 레지스트리에서 `Newtonsoft.Json`을 가져옵니다. 같은 DLL을 두 곳에서 설치하지 마세요.
-
-### Git URL + NuGetForUnity
+### Option ① - Git URL + NuGetForUnity
 
 1. **Unity Package Manager → Install package from Git URL** 메뉴에서 [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)를 설치합니다.
 
@@ -406,7 +406,7 @@ flowchart TB
    https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
 
-### UPM manifest + UnityNuGet
+### Option ② - UPM manifest + UnityNuGet
 
 프로젝트의 `Packages/manifest.json`에 기존 설정을 유지한 채 아래 항목을 추가합니다. `org.nuget` 패키지는 [OpenUPM](https://openupm.com/nuget/)에서 가져옵니다. 이미 프로젝트에 패키지를 포함한 경우(Embedded) `com.hypack.configloader` 항목을 생략합니다.
 

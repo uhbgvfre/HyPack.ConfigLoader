@@ -77,7 +77,7 @@ var config = loader.Find<GameConfig>(); // 缺檔時為 null (可銜接 ?? new()
 var moduleEnabled = config != null;     // 可用空檢查略過特定模組初始化
 ```
 
-**Configs/Game.toml**　私心推薦人工維護至尊首選格式： TOML～
+**Configs/Game.toml**　TOML～ 是推薦的人工維護格式，編寫體驗超讚！
 
 ```toml
 Duration = 120 # 區段由 GameConfig.cs 隱式確立，省略手寫 [Game] 
@@ -141,6 +141,8 @@ public sealed class GameSetting : ScriptableObject
 ```
 
 從 **Assets → Create → Config → GameSetting** 建立資產並賦值到 `m_Setting` 成員。
+
+若想在離開播放模式後保留調參結果，請儲存 SO 資產。要避免下次 `Build()` 覆寫調好的值，請[明確指定 `overrideFromMergeValue: false`](#4-用檔案覆寫-so按需回填)。
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
@@ -384,13 +386,11 @@ flowchart TB
 
 ### 必要依賴
 
-- `Microsoft.Extensions.Configuration` · Provider 與快照
-- `Tomlyn` · TOML 解析
-- `Newtonsoft.Json` · JSON 解析、合成與回填
+- `Microsoft.Extensions.Configuration`
+- `Tomlyn`
+- `Newtonsoft.Json`
 
-以下兩種方式擇一。UPM 都會從 Git 安裝 [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0)，並從 Unity 官方 Registry 自動取得 `Newtonsoft.Json`。同一個 DLL 請只採用一種來源。
-
-### Git URL + NuGetForUnity
+### Option ① - Git URL + NuGetForUnity
 
 1. 在 **Unity Package Manager → Install package from Git URL** 安裝 [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity)。
 
@@ -406,7 +406,7 @@ flowchart TB
    https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
 
-### UPM manifest + UnityNuGet
+### Option ② - UPM manifest + UnityNuGet
 
 將以下項目合入專案的 `Packages/manifest.json`，保留既有設定。[OpenUPM](https://openupm.com/nuget/) 提供 `org.nuget` 依賴。若已內嵌本套件，省略 `com.hypack.configloader`。
 

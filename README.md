@@ -77,9 +77,7 @@ var config = loader.Find<GameConfig>(); // null if missing. Use ?? new() for mod
 var moduleEnabled = config != null;     // Skip module initialization if the file is missing
 ```
 
-**Configs/Game.toml**
-
-For files you edit by hand, TOML is my top pick.
+**Configs/Game.toml** — For hand-edited configs, I recommend TOML. It’s a joy to write!
 
 ```toml
 Duration = 120 # The loader infers the section from GameConfig, so omit [Game]
@@ -143,6 +141,8 @@ public sealed class GameSetting : ScriptableObject
 ```
 
 Create the asset via **Assets → Create → Config → GameSetting** and assign it to the `m_Setting` field.
+
+Save the SO asset to keep your tweaks after leaving Play Mode. To keep the next `Build()` from overwriting them, [set `overrideFromMergeValue: false` explicitly](#4-override-an-so-from-a-file-and-choose-whether-to-write-back).
 
 ```csharp
 var loader = new HyConfigLoaderBuilder()
@@ -388,13 +388,11 @@ By default, `With<T>(path)` resolves relative paths from the platform’s `Confi
 
 ### Required dependencies
 
-- `Microsoft.Extensions.Configuration` · Providers and snapshots
-- `Tomlyn` · TOML parsing
-- `Newtonsoft.Json` · JSON parsing, configuration composition, and write-back
+- `Microsoft.Extensions.Configuration`
+- `Tomlyn`
+- `Newtonsoft.Json`
 
-Choose one method. Both use UPM to install [HyPack.ConfigLoader v1.0.0](https://github.com/uhbgvfre/HyPack.ConfigLoader/tree/v1.0.0) from Git and `Newtonsoft.Json` from the Unity registry. Use only one source per DLL.
-
-### Git URL + NuGetForUnity
+### Option ① - Git URL + NuGetForUnity
 
 1. In **Unity Package Manager → Install package from Git URL**, install [NuGetForUnity](https://github.com/GlitchEnzo/NuGetForUnity).
 
@@ -410,7 +408,7 @@ Choose one method. Both use UPM to install [HyPack.ConfigLoader v1.0.0](https://
    https://github.com/uhbgvfre/HyPack.ConfigLoader.git#v1.0.0
    ```
 
-### UPM manifest + UnityNuGet
+### Option ② - UPM manifest + UnityNuGet
 
 Merge these entries into your project’s `Packages/manifest.json`, keeping existing entries. [OpenUPM](https://openupm.com/nuget/) supplies the `org.nuget` dependencies. Omit `com.hypack.configloader` if the package is already embedded.
 
